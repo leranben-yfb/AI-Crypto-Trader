@@ -6,6 +6,7 @@ remain explicitly unknown.
 """
 from __future__ import annotations
 from collections import Counter
+import re
 from pathlib import Path
 
 from shadow_journal import load_journal
@@ -19,6 +20,8 @@ def summarize_signal_gates(journal_path: Path) -> dict:
     counts=Counter()
     blocked=Counter()
     trend_states={tf:Counter() for tf in TFS}
+    source_fingerprints=Counter()
+    legacy_without_source_fingerprint=0
     complete_trend_rows=0
     latest=None
     for row in entries:
@@ -32,6 +35,13 @@ def summarize_signal_gates(journal_path: Path) -> dict:
         if action=="FLAT":
             for reason in set(reasons):
                 blocked[reason]+=1
+        signature=row.get("research_source_sha256")
+        if signature is None:
+            legacy_without_source_fingerprint+=1
+        elif not isinstance(signature,str) or re.fullmatch(r"[a-f0-9]{64}",signature) is None:
+            raise ValueError("Invalid research source fingerprint")
+        else:
+            source_fingerprints[signature]+=1
         trends=row.get("observed_trends")
         if isinstance(trends,dict) and all(trends.get(tf) in ("BULL","BEAR","MIXED") for tf in TFS):
             complete_trend_rows+=1
@@ -56,6 +66,9 @@ def summarize_signal_gates(journal_path: Path) -> dict:
             tf:{k:trend_states[tf][k] for k in ("BULL","BEAR","MIXED")}
             for tf in TFS
         },
+        "research_code_fingerprint_counts":dict(source_fingerprints),
+        "legacy_without_source_fingerprint":legacy_without_source_fingerprint,
+        "research_code_eras_observed":len(source_fingerprints),
         "latest_observation":latest,
         "warning":"Only actually observed read-only signals count. Missing monitoring periods are not FLAT, old entries without trends are UNKNOWN, and WATCH signals do not establish a profitable edge or trade authorization."
     }
