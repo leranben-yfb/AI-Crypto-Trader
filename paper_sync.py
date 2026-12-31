@@ -51,6 +51,8 @@ def synchronize_once(client, *, keyless_journal: Path = Path("runtime/shadow_dec
                 "status": observation["status"],
                 "bar_close_utc": observation["entry"]["bar_close_utc"],
                 "action": observation["entry"]["action"],
+                "reasons": observation["entry"].get("reasons", []),
+                "observed_trends": observation["entry"].get("observed_trends"),
             },
             "market_history_checkpoint": str(history_path),
             "historical_candles_processed_this_run": result["historical_candles_processed_this_run"],
