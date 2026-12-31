@@ -28,7 +28,9 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
     observed=gates.get("total_observed_decisions",0)
     trades=sim.get("closed_trades",0)
     funded_hours=funding.get("observed_final_hours",0)
-    if any(type(n) is not int or n < 0 for n in (observed,trades,funded_hours)):
+    current_source_observed=gates.get("current_source_observed_decisions",0)
+    current_source_streak=gates.get("latest_contiguous_current_source_decisions",0)
+    if any(type(n) is not int or n < 0 for n in (observed,trades,funded_hours,current_source_observed,current_source_streak)):
         raise ValueError("Invalid sample sizes")
     if sum(actions.get(a,0) for a in ("FLAT","WATCH_LONG","WATCH_SHORT"))!=observed:
         raise ValueError("Observed actions and total do not reconcile")
@@ -40,6 +42,14 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         "enough_actual_observed_signal_decisions":{
             "met":observed>=min_signal_observations,
             "observed":observed,"research_target":min_signal_observations},
+        "enough_current_code_source_observed_decisions":{
+            "met":current_source_observed>=min_signal_observations,
+            "observed":current_source_observed,"research_target":min_signal_observations,
+            "notice":"Only observations whose recorded model/market/risk source SHA256 agrees with the currently checked-out research code. Old or unknown source eras do not qualify."},
+        "recent_current_code_source_contiguous_streak":{
+            "met":current_source_streak>=min_recent_contiguous_observations,
+            "observed":current_source_streak,"research_target":min_recent_contiguous_observations,
+            "notice":"Consecutive, genuinely observed 15m decisions belonging to the current source revision; old-source or missing decisions reset the streak."},
         "enough_closed_paper_trades":{
             "met":trades>=min_closed_paper_trades,
             "observed":trades,"research_target":min_closed_paper_trades},
@@ -70,6 +80,10 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         "checks":checks,
         "unmet_research_targets":failed,
         "observed_action_counts":actions,
+        "current_source_observed_actions":gates.get("current_source_observed_actions"),
+        "current_source_sha256":gates.get("current_source_sha256"),
+        "historic_unknown_code_source_decisions":gates.get("legacy_without_source_fingerprint"),
+        "historic_distinct_code_source_revisions":gates.get("research_code_eras_observed"),
         "most_common_flat_blockers":list(gates.get("flat_reason_counts",{}).items())[:5],
         "latest_observed_trends":(gates.get("latest_observation") or {}).get("observed_trends"),
         "monitor_heartbeat_at_inspection":heartbeat,
