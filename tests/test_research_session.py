@@ -110,6 +110,35 @@ class CombinedResearchSessionTests(unittest.TestCase):
                 self.start(**values)
         self.assertFalse(self.heartbeat.exists())
 
+    def test_archive_records_only_after_successful_paper_and_funding(self):
+        with patch("run_research_session.synchronize_once",return_value={
+            **paper(),"market_history_checkpoint":"runtime/test_market.json"
+        }), patch("run_research_session.collect_latest",return_value=funding()), \
+             patch("run_research_session.load_history",return_value={"schema":1}) as load, \
+             patch("run_research_session.ingest_market_checkpoint",return_value={
+                 "new_candles":{"15m":1},
+                 "timeframe_coverage":{"15m":{"saved_candles":4}},
+                 "historical_missing_15m_candles_between_saved_records":0
+             }) as archive:
+            result=self.start(max_cycles=1,archive_path=Path(self.tmp.name)/"archive.sqlite")
+        self.assertEqual(result[0]["new_archived_15m_candles"],1)
+        self.assertEqual(result[0]["archive_total_15m_candles"],4)
+        load.assert_called_once()
+        archive.assert_called_once()
+        self.assertEqual(inspect_heartbeat(self.heartbeat)["status"],"STOPPED")
+
+    def test_archive_failure_halts_research_without_claiming_complete_cycle(self):
+        with patch("run_research_session.synchronize_once",return_value={
+            **paper(),"market_history_checkpoint":"runtime/test_market.json"
+        }), patch("run_research_session.collect_latest",return_value=funding()), \
+             patch("run_research_session.load_history",return_value={"schema":1}), \
+             patch("run_research_session.ingest_market_checkpoint",
+                   side_effect=ValueError("conflicting candle")):
+            with self.assertRaisesRegex(ValueError,"conflicting candle"):
+                self.start(max_cycles=2,archive_path=Path(self.tmp.name)/"archive.sqlite")
+        self.assertEqual(self.messages,[])
+        self.assertEqual(inspect_heartbeat(self.heartbeat)["status"],"HALTED")
+
     def test_runner_has_no_trading_adapter(self):
         import run_research_session
         self.assertFalse(hasattr(run_research_session,"create_order"))
