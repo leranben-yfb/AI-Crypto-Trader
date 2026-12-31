@@ -64,3 +64,20 @@ The updated journal now records `observation_lag_seconds`, `observation_timely_f
 ```
 
 This processes only legitimately captured signals and the compatible subsequent market bars; it must never invent fills at timestamps earlier than the actual observation. A zero-trade report remains acceptable. The newly added status and gap tests bring the expected suite from 89 to **95 tests**, not yet run on the owner's PC. The prototype remains *read-only and experimental*.
+
+## First journal-status verification — 95 passing tests
+
+The owner verified **95/95 Windows tests passed** and ran `run_shadow_status.py`. The single existing legacy `FLAT` entry, dated 2026-12-31 17:15 UTC, had no saved observation time; the dashboard correctly showed `last_observed_utc=null`. A missed-period count of zero with only one record means only **no observed gap between records**; it is NOT evidence of monitor uptime or that there were no prior outages.
+
+### Bounded, repeatable monitoring smoke test
+
+The optional `--max-cycles` flag allows running exactly three foreground scans and then exiting on its own. One scan each ~30 seconds (no long-running process is left behind):
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_shadow_service.py --key-file "C:\Users\leran\Desktop\CBONE\cdp_api_key.json" --interval-seconds 30 --max-cycles 3
+.\.venv\Scripts\python.exe run_shadow_status.py
+```
+
+Expected test total is **96** (95 previously Windows-verified plus the new bounded-monitor regression). Repeated scans in the same 15-minute period should report `ALREADY_RECORDED`. A scan after a new closed candle may report `RECORDED`. Only one monitor process should run against the journal at a time. An older legacy entry's lack of observation time is never rewritten or fabricated. Do not delete the journal to make the dashboard seem healthy. The monitor is a read-only research observer, not a trading bot, and must not be mistaken for a persistent paper-position manager.
