@@ -52,6 +52,20 @@ class ShadowJournalTests(unittest.TestCase):
             result = record_snapshot(self.path, snapshot("2026-12-31T17:00:00+00:00"))
         self.assertEqual(result["total_entries"], 2)
 
+    def test_missing_observation_periods_are_recorded_not_backfilled(self):
+        with patch("shadow_journal.evaluate", return_value=decision()):
+            first = record_snapshot(self.path, snapshot("2026-12-31T16:30:00+00:00"))
+            later = record_snapshot(self.path, snapshot("2026-12-31T17:15:00+00:00"))
+        self.assertEqual(first["entry"]["missed_closed_candles_since_previous"], 0)
+        self.assertEqual(later["entry"]["missed_closed_candles_since_previous"], 2)
+        self.assertEqual(len(load_journal(self.path)["entries"]), 2)
+
+    def test_observation_lag_reported(self):
+        with patch("shadow_journal.evaluate", return_value=decision()):
+            item = record_snapshot(self.path, snapshot())["entry"]
+        self.assertGreaterEqual(item["observation_lag_seconds"], 0)
+        self.assertIn("observation_timely_for_same_interval", item)
+
     def test_out_of_order_snapshot_blocked(self):
         with patch("shadow_journal.evaluate", return_value=decision()):
             record_snapshot(self.path, snapshot())
