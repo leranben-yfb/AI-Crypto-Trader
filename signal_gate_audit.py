@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from shadow_journal import load_journal
+from research_fingerprint import research_source_fingerprint
 
 VALID_ACTIONS={"FLAT","WATCH_LONG","WATCH_SHORT"}
 TFS=("15m","1h","4h","1d")
@@ -22,6 +23,11 @@ def summarize_signal_gates(journal_path: Path) -> dict:
     trend_states={tf:Counter() for tf in TFS}
     source_fingerprints=Counter()
     legacy_without_source_fingerprint=0
+    current_source_sha256=research_source_fingerprint()
+    current_source_observations=0
+    current_source_actions=Counter()
+    current_source_latest_streak=0
+    latest_current_close=None
     complete_trend_rows=0
     latest=None
     for row in entries:
@@ -42,6 +48,20 @@ def summarize_signal_gates(journal_path: Path) -> dict:
             raise ValueError("Invalid research source fingerprint")
         else:
             source_fingerprints[signature]+=1
+        if signature==current_source_sha256:
+            current_source_observations+=1
+            current_source_actions[action]+=1
+            close_ts=int(row["bar_close_unix"])
+            if latest_current_close is not None and close_ts-latest_current_close==900:
+                current_source_latest_streak+=1
+            else:
+                current_source_latest_streak=1
+            latest_current_close=close_ts
+        else:
+            # A different source revision (or pre-fingerprint legacy entry)
+            # interrupts the CURRENT version's most-recent contiguous run.
+            current_source_latest_streak=0
+            latest_current_close=None
         trends=row.get("observed_trends")
         if isinstance(trends,dict) and all(trends.get(tf) in ("BULL","BEAR","MIXED") for tf in TFS):
             complete_trend_rows+=1
@@ -69,6 +89,12 @@ def summarize_signal_gates(journal_path: Path) -> dict:
         "research_code_fingerprint_counts":dict(source_fingerprints),
         "legacy_without_source_fingerprint":legacy_without_source_fingerprint,
         "research_code_eras_observed":len(source_fingerprints),
+        "current_source_sha256":current_source_sha256,
+        "current_source_observed_decisions":current_source_observations,
+        "current_source_observed_actions":{
+            name:current_source_actions[name] for name in ("FLAT","WATCH_LONG","WATCH_SHORT")
+        },
+        "latest_contiguous_current_source_decisions":current_source_latest_streak,
         "latest_observation":latest,
         "warning":"Only actually observed read-only signals count. Missing monitoring periods are not FLAT, old entries without trends are UNKNOWN, and WATCH signals do not establish a profitable edge or trade authorization."
     }
