@@ -27,6 +27,15 @@ class LocalValidationLauncherTests(unittest.TestCase):
                           "cancel_order", "api_private_key"):
             self.assertNotIn(forbidden, script.lower())
 
+    def test_monitor_launcher_is_supervised_and_read_only(self):
+        script = (ROOT / "ELMS-Monitor.cmd").read_text(encoding="utf-8")
+        self.assertIn("run_research_session.py", script)
+        self.assertIn("--interval-seconds 300", script)
+        self.assertIn("read-only", script.lower())
+        self.assertNotIn("--max-cycles", script)
+        self.assertNotIn("create_order", script)
+        self.assertNotIn("git push", script.lower())
+
     def test_does_not_upload_secret_or_account_data(self):
         script = (ROOT / "scripts" / "validate_research.ps1").read_text(encoding="utf-8")
         self.assertNotIn("git push", script.lower())
