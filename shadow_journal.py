@@ -68,6 +68,9 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
     entry = {
         "bar_close_unix": ts,
         "bar_close_utc": dt.isoformat(),
+        # Preserve the real observation time. A research signal detected AFTER
+        # candle close must not be back-filled at an earlier candle open.
+        "observed_utc": datetime.now(timezone.utc).isoformat(),
         "model": decision["model"],
         "action": decision["action"],
         "reasons": decision["reasons"],
