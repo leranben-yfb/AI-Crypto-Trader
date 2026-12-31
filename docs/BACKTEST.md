@@ -65,3 +65,28 @@ Share the printed `performance`, `trades`, and `simulator` blocks (without crede
 ### Coinbase account fee check (December 31, 2026)
 
 The connected Coinbase U.S. futures fee read returned an Intro-tier `maker_fee_rate=0.00095` and `taker_fee_rate=0.001`, with `has_cost_plus_commission=true`. Thus the research simulator's default `fee_rate=0.001` is near the reported **taker-rate component** for the account at this moment, but **not** proof that the simulation includes all exchange, clearing, regulatory, spread, funding, or other fees. Fees can change; retrieve fresh contract/account fee details before assessing trade economics or sizing. These fee details came from the authorized Coinbase account connection, not from a historical contract-fee database.
+
+## December 31: first trade attribution reviewed
+
+The owner confirmed **55 tests passing** and reran the exact same five-day data. The independent trade journal reconciled:
+
+| Paper trade | Side | Contracts | Exit | Round-trip net P&L |
+| --- | --- | ---: | --- | ---: |
+| 1 | LONG | 2 | STOP | -$12.7213 |
+| 2 | LONG | 1 | TARGET | +$12.3551 |
+| 3 | LONG | 1 | STOP | -$10.7034 |
+
+Total: **1 winner / 2 losers (33.3% win rate)**. The **gross simulated result was -$7.0625**, with **$4.0071 in estimated entry/exit fees**, for **-$11.0696 net (-0.1107% on $10,000 hypothetical paper equity)**. Gross losses, rather than fees alone, caused the negative result. Profit factor was approximately **0.527**. This does not support relaxing trading filters or imply anything about long-run expected returns; three trades are not a statistical sample.
+
+### Added offline research: fee and slippage sensitivity
+
+New `cost_sensitivity.py` replays the **same stored historical data**, independently testing four execution-cost assumptions: 0/0, 0.10% plus 5 bps per side, 0.15% plus 10 bps, and 0.20% plus 20 bps. It also reports the underlying BTC price change across the execution window (full equity, unlevered, zero costs); **not** a risk-matched strategy comparison. Because slippage affects fills, different scenarios may have different numbers of completed trades, so do not attribute all differences solely to arithmetic fees.
+
+Run after pulling:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_cost_sensitivity.py --history-file runtime/btc_futures_history.json --equity 10000
+```
+
+The new four regression tests bring the expected suite to **59**. None of these commands requires Coinbase credentials or can submit orders. Results are saved to `runtime/cost_sensitivity.json`. Cost assumptions are exploratory and omit other Coinbase fees, financing and liquidation.
