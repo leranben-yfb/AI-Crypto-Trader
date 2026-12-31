@@ -1,0 +1,82 @@
+import unittest
+from decimal import Decimal
+from unittest.mock import Mock
+
+from crypto_market import (Bar, aggregate_four_hour, fetch_candles, normalize_bars,
+                           metrics, quality, market_snapshot)
+from crypto_risk import size_contracts
+
+NOW = 200 * 86400
+
+
+def row(ts, close=100):
+    return dict(start=str(ts), open=str(close), high=str(close+3),
+                low=str(close-3), close=str(close+1), volume="100")
+
+
+class MarketTests(unittest.TestCase):
+    def test_incomplete_is_removed_and_sorted(self):
+        vals = normalize_bars({"candles": [row(900*9), row(900*7), row(900*8)]}, 900, now=900*9+30)
+        self.assertEqual([v.start for v in vals], [6300, 7200])
+
+    def test_conflicting_duplicate_rejected(self):
+        with self.assertRaises(ValueError):
+            normalize_bars({"candles": [row(0), row(0, 101)]}, 900, now=4000)
+
+    def test_bad_ohlc_rejected(self):
+        with self.assertRaises(ValueError):
+            normalize_bars({"candles": [{**row(0), "high": "10"}]}, 900, now=900)
+
+    def test_four_hour_drops_missing_hour(self):
+        hours = [Bar(k*3600, Decimal('100'), Decimal('105'), Decimal('99'), Decimal('102'), Decimal('1'))
+                 for k in [0, 1, 2, 3, 4, 6, 7]]
+        bars = aggregate_four_hour(hours)
+        self.assertEqual(len(bars), 1)
+        self.assertEqual(bars[0].volume, Decimal('4'))
+
+    def test_gap_fails_closed(self):
+        bars = normalize_bars({"candles": [row(0), row(1800)]}, 900, now=2700)
+        self.assertEqual(quality(bars, 900, now=2700, min_count=2)['reason'], 'missing_intervals')
+
+    def test_stale_fails_closed(self):
+        bars = normalize_bars({"candles": [row(0), row(900)]}, 900, now=9000)
+        self.assertFalse(quality(bars, 900, now=9000, min_count=2)['ok'])
+
+    def test_sdk_get_candles_read_only(self):
+        client = Mock()
+        client.get_candles.return_value = {"candles": [row(0)]}
+        fetch_candles(client, 'BIP-20DEC30-CDE', '1h', now=3600*201, count=60)
+        client.get_candles.assert_called_once()
+        self.assertEqual(client.get_candles.call_args.kwargs['granularity'], 'ONE_HOUR')
+        self.assertFalse(client.create_order.called)
+
+    def test_research_snapshot_no_orders(self):
+        client = Mock()
+        def history(**kwargs):
+            step = {'FIFTEEN_MINUTE': 900, 'ONE_HOUR': 3600, 'ONE_DAY': 86400}[kwargs['granularity']]
+            end = int(kwargs['end'])
+            return {'candles': [row(end - step*k, close=100 + (210-k)//3)
+                                for k in range(1, int(kwargs["limit"])+1)]}
+        client.get_candles.side_effect = history
+        result = market_snapshot(client, now=NOW)
+        self.assertTrue(result['data_usable_for_research'])
+        self.assertIn('4h', result['timeframes'])
+        self.assertFalse(client.create_order.called)
+
+    def test_contract_sizing_is_bounded(self):
+        r = size_contracts(equity='10000', entry='50000', stop='49000', max_notional_fraction='0.10')
+        self.assertEqual(r['contracts'], 2)
+        self.assertEqual(r['estimated_stop_risk_usd'], '20.00')
+
+    def test_tiny_account_rejects_contract(self):
+        r = size_contracts(equity='100', entry='50000', stop='49000')
+        self.assertEqual(r['contracts'], 0)
+        self.assertFalse(r['can_size'])
+
+    def test_invalid_stop(self):
+        with self.assertRaises(ValueError):
+            size_contracts(equity='1000', entry='50000', stop='50000')
+
+
+if __name__ == '__main__':
+    unittest.main()
