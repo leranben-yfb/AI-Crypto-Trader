@@ -49,7 +49,11 @@ def observed_signals(journal: dict) -> tuple[list[dict], int]:
 
 def replay_observed_signals(history: dict, journal: dict, *, starting_equity: str = "10000",
                             fee_rate: str = "0.001", slippage_bps: str = "5") -> dict:
-    frame = decode(history)["15m"]
+    source_bars = decode(history)["15m"]
+    # Do not bridge exchange-data gaps or invent OHLC prices.
+    frame = latest_contiguous_bars(source_bars, BAR_SECONDS["15m"])
+    if not frame:
+        raise ValueError("No continuous 15-minute bars available")
     signals, legacy = observed_signals(journal)
     sim = PaperSimulator(starting_equity=starting_equity, fee_rate=fee_rate,
                          slippage_bps=slippage_bps)
