@@ -90,6 +90,7 @@ try {
         )
         Run-Checked "offline_paper_health" $python @("run_paper_health.py")
         Run-Checked "offline_research_readiness" $python @("run_research_readiness.py")
+        Run-Checked "offline_forward_paper_fill_audit" $python @("run_forward_paper_audit.py")
     }
     Log-Line "SUCCESS. No real Coinbase orders; the full local report is $fullLog"
     Copy-Item -LiteralPath $fullLog -Destination $latest -Force
