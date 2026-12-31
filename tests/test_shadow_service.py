@@ -15,6 +15,16 @@ class ShadowServiceTests(unittest.TestCase):
             run_foreground(Mock(), Path(t) / "journal.json", max_cycles=1)
             func.assert_called_once()
 
+    def test_bounded_monitor_runs_fixed_number_of_scans(self):
+        result = {"status": "ALREADY_RECORDED", "entry": {
+            "bar_close_utc": "2026-12-31T16:45:00+00:00", "action": "FLAT"
+        }}
+        with patch("run_shadow_service.poll_once", return_value=result) as scan, \
+                patch("run_shadow_service.time.sleep") as sleep:
+            run_foreground(Mock(), Path("unused"), interval_seconds=30, max_cycles=3)
+        self.assertEqual(scan.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
     def test_rejects_bad_polling_interval(self):
         with self.assertRaises(ValueError):
             run_foreground(Mock(), Path("x"), interval_seconds=2, max_cycles=1)
