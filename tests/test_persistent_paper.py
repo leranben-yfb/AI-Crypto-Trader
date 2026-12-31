@@ -66,6 +66,16 @@ class DurablePaperTests(unittest.TestCase):
             self.assertEqual(again["status"], "ALREADY_QUEUED")
             self.assertEqual(len([e for e in paper.events() if e["kind"] == "INTENT"]), 1)
 
+    def test_conflicting_duplicate_signal_id_is_rejected(self):
+        with PaperLedger(self.path) as paper:
+            paper.enqueue_observed(PaperOrder("LONG", 1, Decimal("90"), Decimal("110")),
+                                   signal_close=900, observed_ts=950, signal_id="same")
+        with PaperLedger(self.path) as paper:
+            with self.assertRaisesRegex(ValueError, "Conflicting details"):
+                paper.enqueue_observed(PaperOrder("SHORT", 1, Decimal("110"), Decimal("90")),
+                                       signal_close=900, observed_ts=950, signal_id="same")
+            self.assertEqual(len([e for e in paper.events() if e["kind"] == "INTENT"]), 1)
+
     def test_observation_late_cannot_queue(self):
         with PaperLedger(self.path) as paper:
             with self.assertRaises(ValueError):
