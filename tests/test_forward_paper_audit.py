@@ -1,6 +1,7 @@
 """Real persisted hypothetical fills, not fabricated forward performance."""
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from decimal import Decimal
@@ -97,7 +98,7 @@ class ForwardPaperAuditTests(unittest.TestCase):
 
     def test_tampered_account_cash_rejected_without_writes(self):
         self.open_position(close=True)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn:
             row = conn.execute("SELECT state FROM account WHERE id=1").fetchone()
             state = json.loads(row[0])
             state["cash"] = "999999"
