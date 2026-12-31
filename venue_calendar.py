@@ -41,3 +41,23 @@ def confirmed_gap_periods(previous_bar_start: int, next_bar_start: int) -> int:
     if not confirms_entire_missing_span(previous_bar_start,next_bar_start):
         raise ValueError("Not a fully verified exchange-closed candle interval")
     return (next_bar_start-previous_bar_start)//900-1
+
+
+def confirms_missing_trading_bars(previous_bar_start: int,
+                                  next_bar_start: int,
+                                  interval_seconds: int) -> bool:
+    """A higher-timeframe missing bar is acceptable ONLY if the ENTIRE bar
+    lies inside an explicitly confirmed venue closure. No OHLC is created."""
+    if type(interval_seconds) is not int or interval_seconds not in (900,3600,14400,86400):
+        raise ValueError("Unexpected market indicator timeframe")
+    if (any(type(t) is not int or t < 0 or t % interval_seconds
+            for t in (previous_bar_start,next_bar_start))
+            or next_bar_start <= previous_bar_start+interval_seconds):
+        return False
+    for missing in range(previous_bar_start+interval_seconds,
+                         next_bar_start, interval_seconds):
+        begin=datetime.fromtimestamp(missing,timezone.utc)
+        end=datetime.fromtimestamp(missing+interval_seconds,timezone.utc)
+        if not any(start <= begin and end <= stop for start,stop in CONFIRMED_CLOSED_UTC):
+            return False
+    return True
