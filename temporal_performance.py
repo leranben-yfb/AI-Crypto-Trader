@@ -33,7 +33,8 @@ def chronological_performance(payload: dict, *,
                               starting_equity: str = "10000",
                               fee_rate: str = "0.001",
                               slippage_bps: str = "5",
-                              later_fraction: str = "0.30") -> dict:
+                              later_fraction: str = "0.30",
+                              research_evaluator=None) -> dict:
     """One uninterrupted paper replay; attribute closed-bar MTM by time."""
     try:
         fraction = _num(later_fraction)
@@ -43,7 +44,8 @@ def chronological_performance(payload: dict, *,
         raise ValueError("Later segment must cover 10% through 50%")
     initial = _num(starting_equity, positive=True)
     report = run_backtest(payload, starting_equity=str(initial),
-                          fee_rate=fee_rate, slippage_bps=slippage_bps)
+                          fee_rate=fee_rate, slippage_bps=slippage_bps,
+                          research_evaluator=research_evaluator)
     curve = report["equity_curve"]
     if len(curve) < 20:
         raise ValueError("Not enough closed-bar equity observations")
@@ -103,6 +105,7 @@ def chronological_performance(payload: dict, *,
         "trade_authorized": False,
         "research_days": report["research_days"],
         "model_parameters": "UNCHANGED",
+        "research_model_ids": report.get("research_model_ids", []),
         "later_fraction_requested": str(fraction),
         "boundary_last_earlier_bar_close_utc": _iso(boundary),
         "earlier_segment": earlier,
