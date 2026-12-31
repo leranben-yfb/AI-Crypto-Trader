@@ -8,6 +8,7 @@ HALTS immediately; next run is idempotent and never backfills unknown funding.
 No real orders, scheduling, user account reads or execution privileges.
 """
 from __future__ import annotations
+from read_only_btc_client import read_only_btc
 import argparse
 import json
 import sys
@@ -41,6 +42,7 @@ def run_research_session(client, *, interval_seconds: int = 300,
         raise ValueError("max_cycles must be positive")
     if type(days) is not int or not 1 <= days <= 7:
         raise ValueError("History window must be 1-7 days")
+    client = read_only_btc(client)
     heartbeat_path = Path(heartbeat_path)
     funding_path = Path(funding_path)
     funding_runner = funding_path.with_name(funding_path.name + ".runner")
