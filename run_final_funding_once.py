@@ -4,6 +4,7 @@ Only GET product is called; no trading or private account data. The saved
 funding journal is NOT a complete historical funding series.
 """
 from __future__ import annotations
+from read_only_btc_client import read_only_btc
 import argparse
 import json
 import sys
@@ -29,7 +30,7 @@ def main() -> int:
         p.error("Local read-only key file not found")
     try:
         from coinbase.rest import RESTClient
-        client = RESTClient(key_file=str(args.key_file), timeout=20)
+        client = read_only_btc(RESTClient(key_file=str(args.key_file), timeout=20))
         print(json.dumps(collect_latest(client, args.journal), indent=2))
         return 0
     except Exception as error:
