@@ -90,3 +90,26 @@ Run after pulling:
 ```
 
 The new four regression tests bring the expected suite to **59**. None of these commands requires Coinbase credentials or can submit orders. Results are saved to `runtime/cost_sensitivity.json`. Cost assumptions are exploratory and omit other Coinbase fees, financing and liquidation.
+
+## December 31 — cost sensitivity confirmed, new daily-fold diagnostic
+
+The owner verified **59 tests passed** and ran offline cost sensitivity on the stored five-day BTC futures history:
+
+| Scenario | Closed trades | Estimated net P&L |
+| --- | ---: | ---: |
+| Zero fees, zero slippage | 3 | -$5.0589 |
+| 0.10% fee, 5 bps slippage per side | 3 | -$11.0696 |
+| 0.15% fee, 10 bps slippage per side | 3 | -$15.0768 |
+| 0.20% fee, 20 bps slippage per side | 3 | -$21.0875 |
+
+The underlying BTC benchmark fell **0.3446%** over the same sample (unlevered, full-equity and fee-free), but this is **not** a risk-matched comparison. Even zero trading costs would not have made these three paper trades profitable; the results cannot determine expected future performance.
+
+New `daily_folds.py` and `run_daily_folds.py` evaluate **independent one-day slices** of the stored five-day history. All signals are evaluated against data closed by their own timestamp. Each day uses a fresh hypothetical equity balance and resets positions. It is diagnostic only, **not** an investable continuous equity curve, and **not** genuine out-of-sample walk-forward validation.
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_daily_folds.py --history-file runtime/btc_futures_history.json --equity 10000
+```
+
+Four new tests bring the expected suite to **63 tests**. Their Windows execution is pending. Output is stored under ignored `runtime/daily_folds.json`. No Coinbase access or trading permissions are needed.
