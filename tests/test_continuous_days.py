@@ -63,8 +63,10 @@ class ContinuousDailyTests(unittest.TestCase):
 
     def test_rejects_mismatched_end_equity(self):
         data = dataset()
-        fake = {"equity_curve": [{"timestamp": END-SECONDS_BAR, "equity_usd": "10001",
-                                  "has_position": False}],
+        first = END - 2 * SECONDS_DAY
+        fake = {"equity_curve": [
+                    {"timestamp": first + k * SECONDS_BAR, "equity_usd": "10001",
+                     "has_position": False} for k in range(1, 193)],
                 "simulator": {"equity_usd": "10000"}, "performance": {"closed_trades": 0},
                 "journal": []}
         with patch("continuous_days.run_backtest", return_value=fake):
