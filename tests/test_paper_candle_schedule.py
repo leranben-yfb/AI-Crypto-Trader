@@ -43,6 +43,35 @@ class CandleScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"align"):
             candle_schedule(18*3600+1,now=at(18*3600+60))
 
+    def test_confirmed_new_year_maintenance_has_no_fake_15m_bars(self):
+        old=int(datetime(2026,12,31,22,0,tzinfo=timezone.utc).timestamp())
+        clock=datetime(2026,12,31,22,40,tzinfo=timezone.utc)
+        out=candle_schedule(old,now=clock)
+        self.assertEqual(out["status"],"VENUE_CLOSED_SCHEDULED")
+        self.assertEqual(out["candles_behind_expected_boundary"],0)
+        self.assertEqual(out["expected_15m_close_utc"],
+                         datetime.fromtimestamp(old,timezone.utc).isoformat())
+
+    def test_immediately_after_reopen_no_nontradable_candle_expected(self):
+        last=int(datetime(2026,12,31,22,0,tzinfo=timezone.utc).timestamp())
+        now=datetime(2026,12,31,23,5,tzinfo=timezone.utc)
+        out=candle_schedule(last,now=now)
+        self.assertEqual(out["status"],"UP_TO_DATE")
+        self.assertEqual(out["candles_behind_expected_boundary"],0)
+
+    def test_first_reopened_real_candle_is_expected_at_2315(self):
+        last=int(datetime(2026,12,31,22,0,tzinfo=timezone.utc).timestamp())
+        now=datetime(2026,12,31,23,20,tzinfo=timezone.utc)
+        out=candle_schedule(last,now=now)
+        self.assertEqual(out["status"],"CANDLE_BEHIND")
+        self.assertEqual(out["candles_behind_expected_boundary"],1)
+
+    def test_schedule_does_not_hide_preclosure_staleness(self):
+        last=int(datetime(2026,12,31,21,30,tzinfo=timezone.utc).timestamp())
+        out=candle_schedule(last,now=datetime(2026,12,31,22,40,tzinfo=timezone.utc))
+        self.assertEqual(out["status"],"CANDLE_BEHIND")
+        self.assertEqual(out["candles_behind_expected_boundary"],2)
+
     def test_bad_grace_rejected(self):
         with self.assertRaises(ValueError):
             candle_schedule(0,now=at(900),grace_seconds=900)
