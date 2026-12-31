@@ -23,6 +23,8 @@ from historical_data import load_history
 from market_archive import ingest_market_checkpoint
 from run_final_funding_once import collect_latest
 from shadow_journal import exclusive_lock
+from venue_calendar import is_confirmed_closed_at
+from monitor_failure_report import record_monitor_failure, failure_code
 
 HEARTBEAT = Path("runtime/paper_monitor_heartbeat.json")
 FUNDING = Path("runtime/btc_final_funding.json")
@@ -34,7 +36,8 @@ def run_research_session(client, *, interval_seconds: int = 300,
                          heartbeat_path: Path = HEARTBEAT,
                          funding_path: Path = FUNDING,
                          archive_path: Path | None = None,
-                         sleep=time.sleep, emit=print) -> list[dict]:
+                         sleep=time.sleep, emit=print,
+                         clock=lambda: datetime.now(timezone.utc)) -> list[dict]:
     """Hold both existing monitor ownership locks throughout EVERY cycle."""
     if type(interval_seconds) is not int or not 60 <= interval_seconds <= 900:
         raise ValueError("Interval must be 60-900 seconds")
@@ -47,6 +50,7 @@ def run_research_session(client, *, interval_seconds: int = 300,
     funding_path = Path(funding_path)
     funding_runner = funding_path.with_name(funding_path.name + ".runner")
     count = 0
+    stage = "startup"
     results = []
     with ExitStack() as stack:
         # Same locks as individual foreground collectors; conflict fails
@@ -55,18 +59,44 @@ def run_research_session(client, *, interval_seconds: int = 300,
         stack.enter_context(exclusive_lock(funding_runner))
         try:
             while max_cycles is None or count < max_cycles:
+                if is_confirmed_closed_at(clock()):
+                    # Explicit Dec 31 2026 official venue maintenance window.
+                    # Do not call Coinbase, claim a closed candle or generate
+                    # synthetic FLAT. Keep heartbeat until market reopens.
+                    count += 1
+                    line = {
+                        "mode": "READ_ONLY_COMBINED_RESEARCH_SESSION",
+                        "scan": count,
+                        "observed_at_utc": clock().isoformat(),
+                        "market_status": "CONFIRMED_SCHEDULED_CDE_MAINTENANCE",
+                        "paper_signal": None,
+                        "paper_signal_status": "NOT_EVALUATED_MARKET_CLOSED",
+                        "new_completed_candles": 0,
+                        "new_paper_fills": 0,
+                        "trade_authorized": False
+                    }
+                    write_heartbeat(heartbeat_path, state="RUNNING", cycles=count)
+                    emit(json.dumps(line,sort_keys=True),flush=True)
+                    results.append(line)
+                    if max_cycles is None or count < max_cycles:
+                        sleep(interval_seconds)
+                    continue
                 # Both use read-only endpoints. They persist independently:
                 # a failure in funding after paper DOES NOT undo the paper
                 # SQLite state or shadow observation.
+                stage = "paper_market_sync"
                 paper = synchronize_once(client, paper_equity=equity, lookback_days=days)
+                stage = "final_funding_observation"
                 funding = collect_latest(client, funding_path)
                 archive = None
                 if archive_path is not None:
+                    stage = "market_archive_checkpoint"
                     # Historical market archive is separate from paper/funding
                     # transactions. Failure halts without rolling either back.
                     archive = ingest_market_checkpoint(
                         load_history(Path(paper["market_history_checkpoint"])),
                         archive_path=archive_path)
+                stage = "status_heartbeat"
                 count += 1
                 line = {
                     "mode": "READ_ONLY_COMBINED_RESEARCH_SESSION",
@@ -77,6 +107,7 @@ def run_research_session(client, *, interval_seconds: int = 300,
                     "paper_signal_reasons": paper["research_scan"].get("reasons", []),
                     "observed_timeframe_trends": paper["research_scan"].get("observed_trends"),
                     "new_completed_candles": paper["historical_candles_processed_this_run"],
+                    "confirmed_nontradable_15m_candles_skipped": paper.get("confirmed_nontradable_15m_candles_skipped",0),
                     "paper_hypothetical_equity_usd": paper["ledger"]["simulator"]["equity_usd"],
                     "paper_has_position": paper["ledger"]["simulator"]["has_position"],
                     "new_paper_fills": len(paper["new_fill_events"]),
@@ -97,7 +128,12 @@ def run_research_session(client, *, interval_seconds: int = 300,
         except KeyboardInterrupt:
             write_heartbeat(heartbeat_path, state="STOPPED", cycles=count)
             raise
-        except Exception:
+        except Exception as error:
+            try:
+                record_monitor_failure(heartbeat_path, stage=stage,
+                                       error=error, cycle=count)
+            except OSError:
+                pass
             write_heartbeat(heartbeat_path, state="HALTED", cycles=count)
             raise
         else:
@@ -129,7 +165,8 @@ def main() -> int:
         print("ELMS research session stopped by user. No orders sent.", flush=True)
         return 0
     except Exception as error:
-        print(f"ELMS research session HALTED ({type(error).__name__}). No orders sent.",
+        print(f"ELMS research session HALTED ({type(error).__name__}; code={failure_code(error)}). "
+              "See runtime/research_last_failure.json for the failing stage. No orders sent.",
               file=sys.stderr, flush=True)
         return 1
 
