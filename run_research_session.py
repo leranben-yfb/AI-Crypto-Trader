@@ -1,0 +1,119 @@
+"""One supervised READ-ONLY BTC research session: paper + finalized funding.
+
+Combines EXISTING collectors with one SDK client, preserves both journals and
+SQLite. This is not a transactional two-dataset commit: if the later funding
+step fails, a successful earlier paper sync remains durable. Such failure
+HALTS immediately; next run is idempotent and never backfills unknown funding.
+
+No real orders, scheduling, user account reads or execution privileges.
+"""
+from __future__ import annotations
+import argparse
+import json
+import sys
+import time
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from pathlib import Path
+
+from paper_heartbeat import write_heartbeat
+from paper_sync import synchronize_once
+from run_final_funding_once import collect_latest
+from shadow_journal import exclusive_lock
+
+HEARTBEAT = Path("runtime/paper_monitor_heartbeat.json")
+FUNDING = Path("runtime/btc_final_funding.json")
+
+
+def run_research_session(client, *, interval_seconds: int = 300,
+                         max_cycles: int | None = None, days: int = 2,
+                         equity: str = "10000",
+                         heartbeat_path: Path = HEARTBEAT,
+                         funding_path: Path = FUNDING,
+                         sleep=time.sleep, emit=print) -> list[dict]:
+    """Hold both existing monitor ownership locks throughout EVERY cycle."""
+    if type(interval_seconds) is not int or not 60 <= interval_seconds <= 900:
+        raise ValueError("Interval must be 60-900 seconds")
+    if max_cycles is not None and (type(max_cycles) is not int or max_cycles < 1):
+        raise ValueError("max_cycles must be positive")
+    if type(days) is not int or not 1 <= days <= 7:
+        raise ValueError("History window must be 1-7 days")
+    heartbeat_path = Path(heartbeat_path)
+    funding_path = Path(funding_path)
+    funding_runner = funding_path.with_name(funding_path.name + ".runner")
+    count = 0
+    results = []
+    with ExitStack() as stack:
+        # Same locks as individual foreground collectors; conflict fails
+        # before any network request or simulated ledger modification.
+        stack.enter_context(exclusive_lock(heartbeat_path))
+        stack.enter_context(exclusive_lock(funding_runner))
+        try:
+            while max_cycles is None or count < max_cycles:
+                # Both use read-only endpoints. They persist independently:
+                # a failure in funding after paper DOES NOT undo the paper
+                # SQLite state or shadow observation.
+                paper = synchronize_once(client, paper_equity=equity, lookback_days=days)
+                funding = collect_latest(client, funding_path)
+                count += 1
+                line = {
+                    "mode": "READ_ONLY_COMBINED_RESEARCH_SESSION",
+                    "scan": count,
+                    "observed_at_utc": datetime.now(timezone.utc).isoformat(),
+                    "paper_signal": paper["research_scan"]["action"],
+                    "paper_signal_status": paper["research_scan"]["status"],
+                    "new_completed_candles": paper["historical_candles_processed_this_run"],
+                    "paper_hypothetical_equity_usd": paper["ledger"]["simulator"]["equity_usd"],
+                    "paper_has_position": paper["ledger"]["simulator"]["has_position"],
+                    "new_paper_fills": len(paper["new_fill_events"]),
+                    "funding_final_hour_utc": funding["event"]["observation"]["funding_time_utc"],
+                    "funding_status": funding["event"]["status"],
+                    "unique_observed_final_hours": funding["history"]["observed_final_hours"],
+                    "unknown_funding_hours_between_records": funding["history"]["unobserved_hourly_intervals_between_records"],
+                }
+                write_heartbeat(heartbeat_path, state="RUNNING", cycles=count)
+                emit(json.dumps(line, sort_keys=True), flush=True)
+                results.append(line)
+                if max_cycles is None or count < max_cycles:
+                    sleep(interval_seconds)
+        except KeyboardInterrupt:
+            write_heartbeat(heartbeat_path, state="STOPPED", cycles=count)
+            raise
+        except Exception:
+            write_heartbeat(heartbeat_path, state="HALTED", cycles=count)
+            raise
+        else:
+            write_heartbeat(heartbeat_path, state="STOPPED", cycles=count)
+    return results
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description="Supervised READ-ONLY BTC paper plus funding")
+    p.add_argument("--key-file", type=Path, required=True)
+    p.add_argument("--interval-seconds", type=int, default=300)
+    p.add_argument("--max-cycles", type=int, default=None)
+    p.add_argument("--days", type=int, default=2)
+    p.add_argument("--equity", default="10000")
+    args = p.parse_args()
+    if not args.key_file.is_file():
+        p.error("Read-only credential JSON not found")
+    try:
+        from coinbase.rest import RESTClient
+        client = RESTClient(key_file=str(args.key_file), timeout=20)
+        print("ELMS read-only combined research session started; Ctrl+C to stop.", flush=True)
+        run_research_session(client, interval_seconds=args.interval_seconds,
+                             max_cycles=args.max_cycles, days=args.days,
+                             equity=args.equity)
+        print("ELMS research session stopped normally. No Coinbase orders sent.", flush=True)
+        return 0
+    except KeyboardInterrupt:
+        print("ELMS research session stopped by user. No orders sent.", flush=True)
+        return 0
+    except Exception as error:
+        print(f"ELMS research session HALTED ({type(error).__name__}). No orders sent.",
+              file=sys.stderr, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
