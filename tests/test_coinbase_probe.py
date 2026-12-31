@@ -22,6 +22,9 @@ class ProbeTests(unittest.TestCase):
             {"product_id": "BTC-PERP", "product_type": "FUTURE"},
             {"product_id": "ETH-PERP", "product_type": "FUTURE"}]}
         result = private_probe(client)
+        client.get_products.assert_called_once_with(
+            product_type="FUTURE", get_tradability_status=True, limit=100
+        )
         self.assertEqual(result["open_position_count"], 0)
         self.assertEqual(len(result["btc_futures_candidates"]), 1)
         self.assertFalse(client.create_order.called)
