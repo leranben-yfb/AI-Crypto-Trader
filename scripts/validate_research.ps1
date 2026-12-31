@@ -89,6 +89,7 @@ try {
             "--days", [string]$Days, "--equity", $PaperEquity
         )
         Run-Checked "offline_paper_health" $python @("run_paper_health.py")
+        Run-Checked "offline_research_readiness" $python @("run_research_readiness.py")
     }
     Log-Line "SUCCESS. No real Coinbase orders; the full local report is $fullLog"
     Copy-Item -LiteralPath $fullLog -Destination $latest -Force
