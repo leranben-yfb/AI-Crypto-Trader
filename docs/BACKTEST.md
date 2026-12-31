@@ -167,3 +167,15 @@ git pull origin feature/coinbase-readonly-foundation
 ```
 
 The new nine focused tests bring the expected total to **76**, pending verification on the owner's Windows PC. Run the last command twice in the same 15m candle to verify `RECORDED` followed by `ALREADY_RECORDED`. If a lock file remains after a crash, confirm the previous process is no longer running before removing it. A read-only research decision journal is **not yet** a persistent paper-trading service, validated strategy, or live futures execution system.
+
+### Foreground read-only shadow monitor
+
+For an ongoing **research observation log** (not continuous trading or even a paper position manager), run:
+
+```powershell
+.\.venv\Scripts\python.exe run_shadow_service.py --key-file "C:\Users\leran\Desktop\CBONE\cdp_api_key.json" --interval-seconds 60
+```
+
+The process checks market quality every minute, appends at most one `FLAT` / `WATCH_LONG` / `WATCH_SHORT` decision per **completed** 15-minute candle, and prints a concise status. Decisions with hypothetical entries, stops and targets are saved only in `runtime/shadow_decisions.json`. Repeated observations of the same bar are idempotent; concurrent writers are blocked. Use **Ctrl+C** to stop. Keep the PC connected and awake only while deliberately running this monitor.
+
+The simulator is **not yet wired** to execute paper fills from this log, and no exchange orders are possible. Observations are not opportunities validated out-of-sample. Four monitoring tests bring the expected suite from 76 to **80** (67 Windows-verified + 13 new shadow tests), pending the owner's Windows run. Never run the one-shot journal script and the monitor simultaneously against the same journal file.
