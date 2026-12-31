@@ -37,6 +37,23 @@ class ShadowJournalTests(unittest.TestCase):
         self.assertEqual(second["status"], "ALREADY_RECORDED")
         self.assertEqual(len(load_journal(self.path)["entries"]), 1)
 
+    def test_timeframe_trends_are_persisted_as_diagnostics_only(self):
+        source = snapshot()
+        for tf, trend in (("15m", "BEAR"), ("1h", "MIXED"),
+                          ("4h", "BULL"), ("1d", "MIXED")):
+            source["timeframes"].setdefault(tf, {})["metrics"] = {"trend": trend}
+        with patch("shadow_journal.evaluate", return_value=decision()):
+            result = record_snapshot(self.path, source)
+        self.assertEqual(result["entry"]["observed_trends"],
+                         {"15m": "BEAR", "1h": "MIXED",
+                          "4h": "BULL", "1d": "MIXED"})
+        self.assertEqual(result["entry"]["action"], "FLAT")
+
+    def test_missing_timeframe_metrics_record_unknown_diagnostics(self):
+        with patch("shadow_journal.evaluate", return_value=decision()):
+            result = record_snapshot(self.path, snapshot())
+        self.assertIsNone(result["entry"]["observed_trends"])
+
     def test_observation_timestamp_is_recorded_at_or_after_closed_bar(self):
         with patch("shadow_journal.evaluate", return_value=decision()):
             out = record_snapshot(self.path, snapshot("2026-12-31T16:45:00+00:00"))
