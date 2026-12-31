@@ -12,6 +12,7 @@ import re
 import sqlite3
 from collections import Counter
 from decimal import Decimal, InvalidOperation
+from datetime import datetime, timezone
 from pathlib import Path
 
 from forward_paper_audit import _read_only_uri, audit_forward_paper
@@ -75,15 +76,29 @@ def audit_forward_trade_source_eras(ledger_path: Path, journal_path: Path) -> di
             elif source.get("model") != MODEL:
                 era="UNKNOWN"
                 unknown_reason["signal_from_other_model"]+=1
+            elif source.get("observed_utc") is None:
+                era="UNKNOWN"
+                unknown_reason["legacy_without_observed_timestamp"]+=1
             else:
-                signature=source.get("research_source_sha256")
-                if signature is None:
+                # A SHA256 on a coincident candle must not be attributed to a
+                # paper intent unless the original ID and real observation
+                # timestamp also match. Never guess a historical linkage.
+                when=datetime.fromisoformat(str(source["observed_utc"]).replace("Z","+00:00"))
+                if when.tzinfo is None or when.utcoffset()!=timezone.utc.utcoffset(when):
+                    raise ValueError("Non-UTC signal provenance timestamp")
+                if item.get("id")!=f"{MODEL}:{signal_close}" or int(item.get("observed_ts",-1))!=int(when.timestamp()):
                     era="UNKNOWN"
-                    unknown_reason["legacy_without_code_fingerprint"]+=1
-                elif not isinstance(signature,str) or re.fullmatch("[0-9a-f]{64}",signature) is None:
-                    raise ValueError("Malformed paper signal source hash")
+                    unknown_reason["intent_id_or_observation_time_not_matched"]+=1
                 else:
-                    era=signature
+                    signature=source.get("research_source_sha256")
+                    if signature is None:
+                        era="UNKNOWN"
+                        unknown_reason["legacy_without_code_fingerprint"]+=1
+                    elif not isinstance(signature,str) or re.fullmatch("[0-9a-f]{64}",signature) is None:
+                        raise ValueError("Malformed paper signal source hash")
+                    else:
+                        era=signature
+
             pending={"era":era,"side":side,"contracts":int(item["contracts"])}
         elif kind=="SKIPPED":
             if pending is None or open_trade is not None:
