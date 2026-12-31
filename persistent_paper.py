@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from paper_simulator import PaperOrder, PaperPosition, PaperSimulator
+from venue_calendar import confirmed_gap_periods
 
 
 def _decimal(value):
@@ -189,6 +190,38 @@ class PaperLedger:
             return {"status": "QUEUED", "eligible_bar_start": first_eligible}
         except Exception:
             self.db.execute("ROLLBACK")
+            raise
+
+    def skip_confirmed_venue_closure(self, *, next_bar_start: int) -> dict:
+        """Advance timing watermark across confirmed NONTRADABLE candles only.
+
+        Never generate OHLC, profit, signal or fills. Requires no active or
+        pending hypothetical exposure: candle-only stops cannot protect a
+        position during a closed venue. All state and evidence saved atomically.
+        """
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            sim, eligible = self._read()
+            previous = sim.last_bar_start
+            if previous is None:
+                raise ValueError("Cannot skip closure before initial real candle")
+            periods = confirmed_gap_periods(previous, next_bar_start)
+            if sim.position is not None or sim.pending is not None or eligible is not None:
+                raise ValueError("Exposure exists across venue maintenance; manual paper review required")
+            # The last CLOSE/mark stays from the last ACTUALLY observed candle.
+            # The watermark only advances to the last nontradable bar start.
+            sim.last_bar_start = next_bar_start - 900
+            record={"type":"VENUE_CLOSED","time":sim.last_bar_start,
+                    "previous_real_bar_start":previous,
+                    "next_real_bar_start":next_bar_start,
+                    "unobserved_nontradable_candles":periods}
+            self._save(sim,None,[("VENUE_CLOSED",sim.last_bar_start,record)])
+            self.db.execute("COMMIT")
+            return {"status":"CONFIRMED_VENUE_CLOSED_INTERVAL_SKIPPED",
+                    "nontradable_candles":periods}
+        except Exception:
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
             raise
 
     def advance(self, bar, *, seconds: int = 900) -> dict:
