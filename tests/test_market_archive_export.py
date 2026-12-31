@@ -90,6 +90,30 @@ class MarketArchiveExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             archive_history(self.path,research_days=1,as_of_utc="2026-12-31T00:00:00")
 
+    def test_archive_cli_can_compare_fixed_research_candidates(self):
+        from unittest.mock import patch
+        from io import StringIO
+        import run_archive_backtest
+        with patch("run_archive_backtest.archive_history", return_value={"schema":1}), \
+             patch("run_archive_backtest.compare_fixed_models",
+                   return_value={"mode":"OFFLINE_FIXED_BTC_HYPOTHESIS_COMPARISON",
+                                 "trade_authorized":False}) as compare, \
+             patch("sys.argv",["run_archive_backtest.py","--compare-candidates",
+                               "--days","1"]), \
+             patch("sys.stdout",new_callable=StringIO) as out:
+            self.assertEqual(run_archive_backtest.main(),0)
+        compare.assert_called_once()
+        self.assertIn("OFFLINE_FIXED_BTC_HYPOTHESIS_COMPARISON",out.getvalue())
+
+    def test_archive_cli_prevents_conflicting_study_modes(self):
+        from unittest.mock import patch
+        import run_archive_backtest
+        with patch("sys.argv",["run_archive_backtest.py",
+                               "--compare-candidates","--include-cost-stress"]):
+            with self.assertRaises(SystemExit) as error:
+                run_archive_backtest.main()
+        self.assertEqual(error.exception.code,2)
+
     def test_no_coinbase_or_broker_calls(self):
         import market_archive_export
         self.assertFalse(hasattr(market_archive_export,"RESTClient"))
