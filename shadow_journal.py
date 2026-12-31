@@ -65,12 +65,16 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
     decision = evaluate(snapshot)
     if decision.get("trade_authorized") is not False:
         raise ValueError("Unexpected trading authority in research model")
+    observed = datetime.now(timezone.utc)
+    if observed < dt:
+        raise ValueError("Observation clock precedes completed candle")
     entry = {
         "bar_close_unix": ts,
         "bar_close_utc": dt.isoformat(),
         # Preserve the real observation time. A research signal detected AFTER
         # candle close must not be back-filled at an earlier candle open.
-        "observed_utc": datetime.now(timezone.utc).isoformat(),
+        "observed_utc": observed.isoformat(),
+        "observation_lag_seconds": round((observed - dt).total_seconds(), 3),
         "model": decision["model"],
         "action": decision["action"],
         "reasons": decision["reasons"],
@@ -92,6 +96,14 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
             if any(entry[k] != events[-1].get(k) for k in ("model", "action", "reasons", "hypothetical_setup")):
                 raise ValueError("Conflicting decisions for the same candle")
             return {"status": "ALREADY_RECORDED", "entry": events[-1], "total_entries": len(events)}
+        # Explicitly record missed observation periods. They are UNKNOWN,
+        # never reconstructed signals or trades.
+        previous_close = int(events[-1]["bar_close_unix"]) if events else None
+        missing = (ts - previous_close) // 900 - 1 if previous_close is not None else 0
+        if missing < 0:
+            raise ValueError("Negative journal gap")
+        entry["missed_closed_candles_since_previous"] = missing
+        entry["observation_timely_for_same_interval"] = (observed - dt).total_seconds() < 900
         events.append(entry)
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_suffix(path.suffix + ".tmp")
