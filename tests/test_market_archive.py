@@ -1,5 +1,6 @@
 """Archive only observed Coinbase BTC candles; never overwrite conflicts."""
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -76,7 +77,7 @@ class MarketArchiveTests(unittest.TestCase):
             new["timeframes"][tf]=payload()["timeframes"][tf]
         with self.assertRaisesRegex(ValueError,"Conflicting overlapping"):
             self.ingest(new)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db:
             count=db.execute("SELECT COUNT(*) FROM market_candles WHERE timeframe='15m'").fetchone()[0]
         self.assertEqual(count,3)
 
