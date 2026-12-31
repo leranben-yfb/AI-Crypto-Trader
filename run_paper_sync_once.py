@@ -5,6 +5,7 @@ calls are GET-only market/account research implemented in existing modules.
 It NEVER creates Coinbase orders.
 """
 from __future__ import annotations
+from read_only_btc_client import read_only_btc
 
 import argparse
 import json
@@ -31,7 +32,7 @@ def main() -> int:
         parser.error("Local read-only CDP JSON not found")
     try:
         from coinbase.rest import RESTClient
-        client = RESTClient(key_file=str(args.key_file), timeout=20)
+        client = read_only_btc(RESTClient(key_file=str(args.key_file), timeout=20))
         result = synchronize_once(client, keyless_journal=args.journal,
                                   ledger_path=args.ledger, history_path=args.history,
                                   lookback_days=args.days, paper_equity=args.equity)
