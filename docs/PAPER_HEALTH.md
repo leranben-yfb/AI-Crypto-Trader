@@ -43,3 +43,30 @@ git pull origin feature/coinbase-readonly-foundation
 ```
 
 The expected total is **136 tests** (130 previously owner-verified + 6 new heartbeat tests), awaiting Windows verification. After the two-cycle run ends the heartbeat should report `STOPPED`, regardless of whether completed candles are still fresh. Keep the SQLite account intact. Do not run the standalone shadow monitor or another independent sync simultaneously.
+
+## Verified 136-test heartbeat milestone — December 31, 2026
+
+The owner confirmed **136/136 tests passed**. The latest two-cycle supervised paper monitor produced two `ALREADY_RECORDED FLAT` observations at **18:13 and 18:14 UTC**, with zero new candles or simulated fills. The preserved paper account still held hypothetical $10,000 and no positions. After the monitor exited, the health command correctly reported **`monitor_heartbeat.status=STOPPED`**, even while market data remained `RECENT_CANDLES`.
+
+The last paper candle had closed at **18:00 UTC**. At 18:14 UTC, the next 15-minute UTC boundary (18:15) had not occurred, so **zero new completed candles was correct**; the system had not missed a due candle.
+
+### New expected-candle diagnostics
+
+`paper_candle_schedule.py` adds a separate `expected_candle` section to the local, offline health report. It compares the durable paper-watermark close against UTC 15-minute boundaries, with a 120-second publication grace:
+
+- `UP_TO_DATE`: persisted paper close matches the most recent UTC 15-minute boundary.
+- `CLOSE_WITHIN_GRACE`: one newer boundary occurred very recently; the market data may still be publishing.
+- `CANDLE_BEHIND`: a newer boundary is overdue or multiple time slots were missed.
+- `NOT_STARTED`: no completed candle watermark has been recorded.
+
+The diagnostic exposes `expected_15m_close_utc`, `candles_behind_expected_boundary`, and `seconds_since_utc_boundary`. It does **not** know the real Coinbase derivatives trading calendar, maintenance windows or contract halts. Being behind a UTC boundary means **investigate**, not that Coinbase necessarily failed or that a trade is permitted.
+
+New tests cover normal-before-close, within publication grace, missing candle, multiple missed slots, future/misaligned watermarks and unknown account state. **144 tests expected** (136 previously Windows-verified + seven schedule tests and one health integration test), pending Windows validation.
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_paper_health.py
+```
+
+No exchange API key or account funding is necessary. The health check makes **no Coinbase request**, and it cannot prove a monitor process is running.
