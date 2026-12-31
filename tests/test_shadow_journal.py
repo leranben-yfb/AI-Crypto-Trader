@@ -37,6 +37,15 @@ class ShadowJournalTests(unittest.TestCase):
         self.assertEqual(second["status"], "ALREADY_RECORDED")
         self.assertEqual(len(load_journal(self.path)["entries"]), 1)
 
+    def test_fingerprint_is_frozen_for_running_process(self):
+        import shadow_journal
+        with patch("shadow_journal.research_source_fingerprint",
+                   side_effect=AssertionError("Should not rehash files mid-session")):
+            with patch("shadow_journal.evaluate", return_value=decision()):
+                record = record_snapshot(self.path, snapshot())
+        self.assertEqual(record["entry"]["research_source_sha256"],
+                         shadow_journal.ACTIVE_RESEARCH_SOURCE_SHA256)
+
     def test_observation_records_source_code_fingerprint(self):
         with patch("shadow_journal.evaluate", return_value=decision()):
             output = record_snapshot(self.path, snapshot())
