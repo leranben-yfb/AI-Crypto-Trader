@@ -46,6 +46,8 @@ def main():
     parser.add_argument("--key-file", required=True, type=Path)
     parser.add_argument("--journal", type=Path, default=Path("runtime/shadow_decisions.json"))
     parser.add_argument("--interval-seconds", type=int, default=60)
+    parser.add_argument("--max-cycles", type=int, default=None,
+                        help="Optional bounded test: exit after this many scans")
     args = parser.parse_args()
     if not args.key_file.is_file():
         parser.error("API key file does not exist")
@@ -53,7 +55,10 @@ def main():
         from coinbase.rest import RESTClient
         client = RESTClient(key_file=str(args.key_file), timeout=15)
         print("ELMS read-only shadow monitor started; press Ctrl+C to stop.", flush=True)
-        run_foreground(client, args.journal, interval_seconds=args.interval_seconds)
+        run_foreground(client, args.journal, interval_seconds=args.interval_seconds,
+                       max_cycles=args.max_cycles)
+        if args.max_cycles is not None:
+            print(f"Shadow monitor completed {args.max_cycles} scan cycle(s). No orders submitted.", flush=True)
     except KeyboardInterrupt:
         print("Shadow monitor stopped. No orders were submitted.", flush=True)
         return 0
