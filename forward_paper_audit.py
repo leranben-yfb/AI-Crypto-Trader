@@ -66,7 +66,7 @@ def audit_forward_paper(ledger_path: Path) -> dict:
     closed_records = []
     prior_timestamp = None
     for kind, bar_start, serialized in records:
-        if kind not in {"INTENT", "ENTRY", "EXIT", "SKIPPED"}:
+        if kind not in {"INTENT", "ENTRY", "EXIT", "SKIPPED", "VENUE_CLOSED"}:
             raise ValueError("Unrecognized persistent paper event kind")
         if bar_start is None or type(bar_start) is not int or bar_start % 900:
             raise ValueError("Invalid persistent paper event timestamp")
@@ -76,6 +76,11 @@ def audit_forward_paper(ledger_path: Path) -> dict:
         payload = json.loads(serialized)
         if not isinstance(payload, dict):
             raise ValueError("Invalid persisted paper event payload")
+        if kind == "VENUE_CLOSED" and (payload.get("type")!="VENUE_CLOSED"
+            or payload.get("time")!=bar_start
+            or type(payload.get("unobserved_nontradable_candles")) is not int
+            or payload["unobserved_nontradable_candles"] < 1):
+            raise ValueError("Invalid venue closure evidence event")
         kinds[kind] += 1
         if kind in ("ENTRY", "EXIT", "SKIPPED"):
             if payload.get("type") != kind or payload.get("time") != bar_start:
