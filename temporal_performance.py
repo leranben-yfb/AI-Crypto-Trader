@@ -48,7 +48,7 @@ def chronological_performance(payload: dict, *,
     if len(curve) < 20:
         raise ValueError("Not enough closed-bar equity observations")
     ends = [int(item["timestamp"]) for item in curve]
-    if any(end % STEP or right != left + STEP for left, right in zip(ends, ends[1:])):
+    if any(left % STEP or right != left + STEP for left, right in zip(ends, ends[1:])):
         raise ValueError("Missing or duplicate equity timeline candle")
     split = len(curve) - int(len(curve) * fraction)
     if split <= 0 or split >= len(curve):
