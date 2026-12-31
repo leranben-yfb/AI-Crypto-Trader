@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from statistics import mean, stdev
 from typing import Any
+from venue_calendar import confirms_missing_trading_bars
 
 PRODUCT_ID = "BIP-20DEC30-CDE"
 BAR_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
@@ -107,21 +108,33 @@ def missing_intervals(bars: list[Bar], seconds: int, *, limit: int = 12) -> list
     return missing
 
 
-def latest_contiguous_bars(bars: list[Bar], seconds: int) -> list[Bar]:
+def latest_contiguous_bars(bars: list[Bar], seconds: int, *,
+                           allow_verified_closure: bool = False) -> list[Bar]:
     """A technical series must never bridge a gap as if it were one candle."""
     if not bars:
         return []
     start = len(bars) - 1
-    while start > 0 and bars[start].start - bars[start-1].start == seconds:
-        start -= 1
+    while start > 0:
+        before, after = bars[start-1], bars[start]
+        if after.start - before.start == seconds:
+            start -= 1
+        elif (allow_verified_closure and confirms_missing_trading_bars(
+                before.start, after.start, seconds)):
+            # Skip no actual candle. Real OHLC either side can contribute
+            # to indicators, but only across an officially closed session.
+            start -= 1
+        else:
+            break
     return bars[start:]
 
 
-def quality(bars: list[Bar], seconds: int, *, now: int, min_count: int = 50) -> dict:
+def quality(bars: list[Bar], seconds: int, *, now: int,
+            min_count: int = 50, allow_verified_closure: bool = False) -> dict:
     if not bars:
         return {"ok": False, "reason": "no_closed_bars", "count": 0}
     gaps = sum(max(0, (b.start - a.start) // seconds - 1) for a, b in zip(bars, bars[1:]))
-    continuous = latest_contiguous_bars(bars, seconds)
+    continuous = latest_contiguous_bars(
+        bars, seconds, allow_verified_closure=allow_verified_closure)
     age = now - (bars[-1].start + seconds)
     max_delay = seconds * 2
     enough = len(continuous) >= min_count
@@ -173,8 +186,10 @@ def market_snapshot(client: Any, *, product_id: str = PRODUCT_ID, now: int | Non
     snapshots = {}
     for tf in ("15m", "1h", "4h", "1d"):
         bars = fetch_candles(client, product_id, tf, now=now, count=260 if tf == "1h" else 200)
-        snapshots[tf] = {"quality": quality(bars, BAR_SECONDS[tf], now=now),
-                         "metrics": metrics(latest_contiguous_bars(bars, BAR_SECONDS[tf]))}
+        snapshots[tf] = {"quality": quality(
+            bars, BAR_SECONDS[tf], now=now, allow_verified_closure=True),
+                         "metrics": metrics(latest_contiguous_bars(
+                             bars, BAR_SECONDS[tf], allow_verified_closure=True))}
     all_ok = all(v["quality"]["ok"] and v["metrics"]["status"] == "OK"
                  for v in snapshots.values())
     return {"mode": "READ_ONLY_RESEARCH", "product_id": product_id,
