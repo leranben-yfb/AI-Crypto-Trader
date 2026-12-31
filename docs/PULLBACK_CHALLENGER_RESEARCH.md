@@ -42,3 +42,13 @@ This operation is entirely offline and **does not use the Coinbase API key**, en
 A larger independent chronological evaluation sample, complete fees/funding, market-regime diversity, adequate sample size, prespecified acceptance criteria and genuine forward shadow/paper monitoring are necessary. If the original and challenger perform poorly under costs, remaining FLAT can be the correct action. There is no deadline or expectation to force BTC futures orders.
 
 This is software research, not an investment recommendation or a margin/liquidation model. All real trading permissions remain disabled.
+
+### Using the long-running archived BTC research dataset
+
+Once `runtime/btc_market_archive.sqlite` contains **genuinely observed full execution windows and enough earlier completed indicator warmup**, compare both hypotheses over a larger fixed lookback without collecting new exchange data or changing the ongoing monitor:
+
+```powershell
+.\.venv\Scripts\python.exe run_archive_backtest.py --archive runtime/btc_market_archive.sqlite --days 7 --equity 10000 --compare-candidates
+```
+
+The command refuses incomplete 15m candles or missing 1h/4h/daily warmup rather than calculating artificially optimistic signals. The comparison only analyzes historical hypothetical fills under two cost cases. It cannot certify out-of-sample profitability or select a model for live trading.
