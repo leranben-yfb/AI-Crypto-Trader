@@ -4,6 +4,7 @@ No live Coinbase account, no trade privileges, no private account information.
 Old warmup missing bars are preserved; the execution window MUST be complete.
 """
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from historical_data import load_history
@@ -17,7 +18,7 @@ class MarketOnlyResearchFixtureTests(unittest.TestCase):
     def test_exact_research_execution_window_has_no_fabricated_candles(self):
         payload = load_history(SOURCE)
         frames = decode(payload)
-        end = 1798759200  # Dec 31 2026 18:00 UTC, source's fixed as_of
+        end = int(datetime.fromisoformat(payload["as_of_utc"]).timestamp())
         window_start = end - 3 * 86400
         bars = [b for b in frames["15m"] if window_start <= b.start < end]
         self.assertEqual(len(bars), 288)
@@ -28,7 +29,7 @@ class MarketOnlyResearchFixtureTests(unittest.TestCase):
     def test_first_historical_decision_has_contiguous_real_warmup(self):
         payload = load_history(SOURCE)
         frames = decode(payload)
-        end = 1798759200
+        end = int(datetime.fromisoformat(payload["as_of_utc"]).timestamp())
         first_close = end - 3 * 86400 + 900
         market = asof_market(frames, first_close)
         self.assertTrue(market["data_usable_for_research"])
