@@ -17,7 +17,7 @@ def fixtures(n=5,trades=0,funding_hours=1):
            "current_source_sha256":"a"*64,
            "current_source_observed_decisions":n,
            "current_source_closed_paper_trades":trades,
-           "latest_contiguous_current_source_decisions":8,
+           "latest_contiguous_current_source_decisions":min(8,n),
            "current_source_observed_actions":{"FLAT":n,"WATCH_LONG":0,"WATCH_SHORT":0},
            "research_code_eras_observed":1,
            "legacy_without_source_fingerprint":0,
@@ -84,6 +84,7 @@ class ResearchMaturityTests(unittest.TestCase):
         h,g,f=fixtures(n=250,trades=31,funding_hours=25)
         del g["current_source_observed_decisions"]
         del g["latest_contiguous_current_source_decisions"]
+        del g["current_source_observed_actions"]
         result=research_maturity(h,g,f)
         self.assertIn("enough_current_code_source_observed_decisions",
                       result["unmet_research_targets"])
