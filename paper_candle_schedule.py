@@ -1,12 +1,13 @@
 """Expected 15-minute research candle cadence vs locally persisted watermark.
 
-This uses a UTC calendar schedule ONLY. It does not know Coinbase futures
-trading sessions, exchange outages, maintenance, or contract halts. In such
-cases "behind" requires data investigation; it does not authorize trading.
+Uses the explicitly confirmed 2026-12-31 holiday maintenance, otherwise
+UTC 15m cadence. Unknown venue closures still report overdue data and
+NEVER turn into fake market observations or trading permissions.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from venue_calendar import CONFIRMED_CLOSED_UTC,is_confirmed_closed_candle_start
 
 PERIOD=900
 
@@ -18,8 +19,19 @@ def candle_schedule(last_processed_close: int | None, *,
     if clock.tzinfo is None or clock.utcoffset().total_seconds()!=0:
         raise ValueError("UTC clock required")
     timestamp=int(clock.timestamp())
-    latest_expected=timestamp // PERIOD * PERIOD
-    seconds_after_boundary=timestamp-latest_expected
+    utc_boundary=timestamp // PERIOD * PERIOD
+    latest_expected=utc_boundary
+    during_verified_closure=False
+    for start,end in CONFIRMED_CLOSED_UTC:
+        open_ts=int(start.timestamp())
+        close_ts=int(end.timestamp())
+        # Even just after reopening, the FIRST tradable candle hasn't
+        # completed until a full 15 minutes after market reopens.
+        if open_ts <= timestamp < close_ts+PERIOD:
+            during_verified_closure=timestamp < close_ts
+            latest_expected=open_ts
+            break
+    seconds_after_boundary=timestamp-utc_boundary
     if last_processed_close is None:
         status="NOT_STARTED"
         behind=None
@@ -28,15 +40,21 @@ def candle_schedule(last_processed_close: int | None, *,
             raise ValueError("Last close must align with 15m candle")
         if last_processed_close > latest_expected:
             raise ValueError("Paper watermark is ahead of the UTC candle boundary")
-        behind=(latest_expected-last_processed_close)//PERIOD
-        status=("UP_TO_DATE" if behind == 0 else
-                "CLOSE_WITHIN_GRACE" if behind == 1 and seconds_after_boundary <= grace_seconds else
-                "CANDLE_BEHIND")
+        behind=sum(
+            1 for ending in range(last_processed_close+PERIOD,
+                                  latest_expected+1,PERIOD)
+            if not is_confirmed_closed_candle_start(ending-PERIOD)
+        )
+        status=("CANDLE_BEHIND" if behind > 0 and
+                not (behind == 1 and seconds_after_boundary <= grace_seconds) else
+                "CLOSE_WITHIN_GRACE" if behind == 1 else
+                "VENUE_CLOSED_SCHEDULED" if during_verified_closure else
+                "UP_TO_DATE")
     return {
         "status":status,
         "expected_15m_close_utc":datetime.fromtimestamp(latest_expected,timezone.utc).isoformat(),
         "candles_behind_expected_boundary":behind,
         "seconds_since_utc_boundary":seconds_after_boundary,
         "grace_seconds":grace_seconds,
-        "warning":"UTC 15m cadence is not a venue-hours/market-open calendar or proof Coinbase published a tradable candle."
+        "warning":"Only a specifically verified CDE holiday closure is excluded from expected candles. Unannounced venue hours/outages remain unknown; no actual tradable candle can be inferred."
     }
