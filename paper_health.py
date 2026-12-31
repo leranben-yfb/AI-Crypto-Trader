@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from persistent_paper import _load
 from shadow_status import summarize as shadow_summary
+from paper_heartbeat import inspect_heartbeat
 
 
 def _utc(ts: int) -> str:
@@ -21,16 +22,19 @@ def _utc(ts: int) -> str:
 
 
 def local_health(ledger_path: Path, journal_path: Path, *,
-                 now: datetime | None = None, max_lag_bars: int = 2) -> dict:
+                 now: datetime | None = None, max_lag_bars: int = 2,
+                 heartbeat_path: Path | None = None) -> dict:
     if not 1 <= max_lag_bars <= 96:
         raise ValueError("Invalid stale-data threshold")
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset().total_seconds() != 0:
         raise ValueError("Inspection clock must use UTC")
+    heartbeat = inspect_heartbeat(heartbeat_path, now=now) if heartbeat_path is not None else None
     path = Path(ledger_path)
     if not path.is_file():
         return {"mode": "LOCAL_PAPER_INSPECTION_ONLY", "status": "NOT_INITIALIZED",
                 "ledger_exists": False, "paper": None,
+                "monitor_heartbeat": heartbeat,
                 "shadow": shadow_summary(journal_path, now=now),
                 "notice": "No paper ledger found; this does not indicate a live broker account."}
     # URI mode=ro prevents schema writes and creating an empty database.
@@ -57,6 +61,7 @@ def local_health(ledger_path: Path, journal_path: Path, *,
         "mode": "LOCAL_PAPER_INSPECTION_ONLY",
         "status": status,
         "ledger_exists": True,
+        "monitor_heartbeat": heartbeat,
         "paper": {
             "hypothetical_account": sim.summary(),
             "last_processed_bar_start_utc": _utc(watermark) if watermark is not None else None,
