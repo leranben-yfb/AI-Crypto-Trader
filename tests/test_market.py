@@ -37,7 +37,7 @@ class MarketTests(unittest.TestCase):
 
     def test_gap_fails_closed(self):
         bars = normalize_bars({"candles": [row(0), row(1800)]}, 900, now=2700)
-        self.assertEqual(quality(bars, 900, now=2700, min_count=2)['reason'], 'missing_intervals')
+        self.assertEqual(quality(bars, 900, now=2700, min_count=2)['reason'], 'insufficient_contiguous_history')
 
     def test_gap_identifies_exact_utc_start(self):
         bars = normalize_bars({"candles": [row(0), row(1800)]}, 900, now=2700)
@@ -66,10 +66,25 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(client.get_candles.call_args.kwargs['granularity'], 'ONE_HOUR')
         self.assertFalse(client.create_order.called)
 
+    def test_recent_contiguous_data_can_be_usable_with_older_gap(self):
+        bars = normalize_bars({"candles": [row(k*3600) for k in
+                               list(range(60)) + list(range(61, 122))]},
+                              3600, now=122*3600)
+        q = quality(bars, 3600, now=122*3600, min_count=51)
+        self.assertTrue(q['ok'])
+        self.assertTrue(q['history_has_gaps'])
+        self.assertEqual(q['reason'], 'recent_contiguous_history_ok_historical_gaps')
+
+    def test_native_four_hour_sdk(self):
+        client = Mock()
+        client.get_candles.return_value = {"candles": [row(0)]}
+        fetch_candles(client, 'BIP-20DEC30-CDE', '4h', now=14400*201, count=60)
+        self.assertEqual(client.get_candles.call_args.kwargs['granularity'], 'FOUR_HOUR')
+
     def test_research_snapshot_no_orders(self):
         client = Mock()
         def history(**kwargs):
-            step = {'FIFTEEN_MINUTE': 900, 'ONE_HOUR': 3600, 'ONE_DAY': 86400}[kwargs['granularity']]
+            step = {'FIFTEEN_MINUTE': 900, 'ONE_HOUR': 3600, 'FOUR_HOUR': 14400, 'ONE_DAY': 86400}[kwargs['granularity']]
             end = int(kwargs['end'])
             return {'candles': [row(end - step*k, close=100 + (210-k)//3)
                                 for k in range(1, int(kwargs["limit"])+1)]}
