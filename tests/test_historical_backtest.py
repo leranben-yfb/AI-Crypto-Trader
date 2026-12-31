@@ -78,6 +78,20 @@ class HistoryBacktestTests(unittest.TestCase):
         self.assertEqual(result["performance"]["realized_cash_change_usd"],
                          result["simulator"]["realized_pnl_usd"])
 
+    def test_explicit_research_evaluator_is_used_without_live_authority(self):
+        from research_pullback import MODEL, evaluate_pullback
+        result = run_backtest(fake_history(), research_evaluator=evaluate_pullback)
+        self.assertFalse(result["trade_authorized"])
+        self.assertEqual(result["research_model_ids"], [MODEL])
+        self.assertEqual(sum(result["decisions"].values()), 96)
+
+    def test_historical_evaluator_cannot_grant_trade_authority(self):
+        def unsafe(_market):
+            return {"model": "UNSAFE", "action": "WATCH_LONG",
+                    "trade_authorized": True}
+        with self.assertRaisesRegex(ValueError, "unexpectedly permits live"):
+            run_backtest(fake_history(), research_evaluator=unsafe)
+
     def test_backtest_refuses_execution_candle_gap(self):
         payload = fake_history()
         # Remove one within the most recent day.
