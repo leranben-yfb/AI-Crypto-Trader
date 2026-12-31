@@ -13,7 +13,7 @@ from typing import Any
 
 PRODUCT_ID = "BIP-20DEC30-CDE"
 BAR_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
-COINBASE_GRANULARITY = {"15m": "FIFTEEN_MINUTE", "1h": "ONE_HOUR", "1d": "ONE_DAY"}
+COINBASE_GRANULARITY = {"15m": "FIFTEEN_MINUTE", "1h": "ONE_HOUR", "4h": "FOUR_HOUR", "1d": "ONE_DAY"}
 
 
 @dataclass(frozen=True)
@@ -121,16 +121,20 @@ def quality(bars: list[Bar], seconds: int, *, now: int, min_count: int = 50) -> 
     if not bars:
         return {"ok": False, "reason": "no_closed_bars", "count": 0}
     gaps = sum(max(0, (b.start - a.start) // seconds - 1) for a, b in zip(bars, bars[1:]))
+    continuous = latest_contiguous_bars(bars, seconds)
     age = now - (bars[-1].start + seconds)
     max_delay = seconds * 2
-    ok = len(bars) >= min_count and not gaps and 0 <= age <= max_delay
+    enough = len(continuous) >= min_count
+    recent = 0 <= age <= max_delay
+    ok = enough and recent
+    reason = ("insufficient_contiguous_history" if not enough else "stale_data" if not recent
+              else "recent_contiguous_history_ok_historical_gaps" if gaps else "ok")
     return {"ok": ok, "count": len(bars), "missing_bars": gaps,
             "missing_intervals_utc": missing_intervals(bars, seconds),
-            "latest_contiguous_count": len(latest_contiguous_bars(bars, seconds)),
+            "latest_contiguous_count": len(continuous),
             "seconds_since_last_close": age,
             "last_close_utc": datetime.fromtimestamp(bars[-1].start + seconds, tz=timezone.utc).isoformat(),
-            "reason": "ok" if ok else ("insufficient_bars" if len(bars) < min_count else
-                                       "missing_intervals" if gaps else "stale_data")}
+            "reason": reason, "history_has_gaps": bool(gaps)}
 
 
 def metrics(bars: list[Bar]) -> dict:
@@ -155,8 +159,6 @@ def metrics(bars: list[Bar]) -> dict:
 
 def fetch_candles(client: Any, product_id: str, timeframe: str, *, now: int, count: int = 200) -> list[Bar]:
     seconds = BAR_SECONDS[timeframe]
-    if timeframe == "4h":
-        raise ValueError("4h bars are aggregated from 1h; not requested from Coinbase")
     if not 60 <= count <= 280:
         raise ValueError("Supported history count is 60 through 280")
     end = now - now % seconds
@@ -169,16 +171,10 @@ def fetch_candles(client: Any, product_id: str, timeframe: str, *, now: int, cou
 def market_snapshot(client: Any, *, product_id: str = PRODUCT_ID, now: int | None = None) -> dict:
     now = int(datetime.now(timezone.utc).timestamp()) if now is None else int(now)
     snapshots = {}
-    hourly = None
-    for tf in ("15m", "1h", "1d"):
+    for tf in ("15m", "1h", "4h", "1d"):
         bars = fetch_candles(client, product_id, tf, now=now, count=260 if tf == "1h" else 200)
-        if tf == "1h":
-            hourly = bars
         snapshots[tf] = {"quality": quality(bars, BAR_SECONDS[tf], now=now),
                          "metrics": metrics(latest_contiguous_bars(bars, BAR_SECONDS[tf]))}
-    four = aggregate_four_hour(hourly or [])
-    snapshots["4h"] = {"quality": quality(four, BAR_SECONDS["4h"], now=now, min_count=40),
-                         "metrics": metrics(latest_contiguous_bars(four, BAR_SECONDS["4h"]))}
     all_ok = all(v["quality"]["ok"] and v["metrics"]["status"] == "OK"
                  for v in snapshots.values())
     return {"mode": "READ_ONLY_RESEARCH", "product_id": product_id,
