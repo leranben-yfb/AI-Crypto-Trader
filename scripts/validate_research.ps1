@@ -32,8 +32,20 @@ function Run-Checked([string]$label, [string]$executable, [string[]]$arguments) 
     Log-Line "START $label"
     # Capture Python unittest's stderr as well as ordinary stdout.
     # No arbitrary Python or shell expressions are accepted from the caller.
-    $output = & $executable @arguments 2>&1
-    $code = $LASTEXITCODE
+    # Windows PowerShell 5.1 can represent normal native stderr output
+    # (for example Git's 'From https://...' fetch progress) as ErrorRecord.
+    # With ErrorActionPreference=Stop, that becomes a terminating exception
+    # even when git/pip/python eventually exits successfully. Only the native
+    # process EXIT CODE determines success; its stderr remains in the log.
+    $priorErrorAction = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $output = & $executable @arguments 2>&1
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $priorErrorAction
+    }
     if ($null -ne $output) {
         foreach ($item in $output) {
             $line = [string]$item
