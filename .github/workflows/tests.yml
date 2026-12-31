@@ -48,3 +48,6 @@ jobs:
             exit 1
           }
           Write-Host "Validation script parses under Windows PowerShell 5.1."
+      - name: PowerShell 5.1 validation logger file-write regression
+        shell: powershell
+        run: .\\scripts\\test_validation_logging.ps1
