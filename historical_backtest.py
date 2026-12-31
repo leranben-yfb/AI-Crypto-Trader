@@ -14,6 +14,7 @@ from crypto_market import Bar, BAR_SECONDS, metrics, normalize_bars, quality, la
 from crypto_risk import size_contracts
 from paper_simulator import PaperOrder, PaperSimulator
 from research_signals import evaluate
+from paper_analytics import summarize_journal
 
 
 def decode(payload: dict) -> dict[str, list[Bar]]:
@@ -103,10 +104,15 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
         journal.append({"type": "SIGNAL", "time": timestamp, "side": side,
                         "contracts": sizing["contracts"], "decision_model": decision["model"]})
 
+    attribution = summarize_journal(journal, starting_equity)
+    if Decimal(attribution["realized_cash_change_usd"]) != Decimal(sim.summary()["realized_pnl_usd"]):
+        raise ValueError("Paper journal attribution does not reconcile to simulated cash")
+
     return {"mode": "OFFLINE_PAPER_BACKTEST", "product_id": payload["product_id"],
             "research_days": research_days, "bars_processed": len(execution),
             "decisions": decisions, "simulator": sim.summary(),
-            "journal": journal,
+            "performance": {key: value for key, value in attribution.items() if key != "trades"},
+            "trades": attribution["trades"], "journal": journal,
             "limitations": ["Same historical data used for research and simulation; not out-of-sample",
                             "No funding, maintenance margin, liquidation or order book impact",
                             "Fee/slippage assumptions are illustrative, not verified exchange cost data",
