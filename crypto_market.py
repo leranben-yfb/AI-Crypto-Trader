@@ -89,6 +89,34 @@ def aggregate_four_hour(hourly: list[Bar]) -> list[Bar]:
     return result
 
 
+def missing_intervals(bars: list[Bar], seconds: int, *, limit: int = 12) -> list[dict]:
+    """Describe missing UTC periods without inventing or interpolating candles."""
+    missing = []
+    for previous, following in zip(bars, bars[1:]):
+        start = previous.start + seconds
+        if start >= following.start:
+            continue
+        count = (following.start - start) // seconds
+        missing.append({
+            "first_missing_start_utc": datetime.fromtimestamp(start, tz=timezone.utc).isoformat(),
+            "missing_count": count,
+            "next_observed_start_utc": datetime.fromtimestamp(following.start, tz=timezone.utc).isoformat()
+        })
+        if len(missing) >= limit:
+            break
+    return missing
+
+
+def latest_contiguous_bars(bars: list[Bar], seconds: int) -> list[Bar]:
+    """A technical series must never bridge a gap as if it were one candle."""
+    if not bars:
+        return []
+    start = len(bars) - 1
+    while start > 0 and bars[start].start - bars[start-1].start == seconds:
+        start -= 1
+    return bars[start:]
+
+
 def quality(bars: list[Bar], seconds: int, *, now: int, min_count: int = 50) -> dict:
     if not bars:
         return {"ok": False, "reason": "no_closed_bars", "count": 0}
@@ -97,6 +125,8 @@ def quality(bars: list[Bar], seconds: int, *, now: int, min_count: int = 50) -> 
     max_delay = seconds * 2
     ok = len(bars) >= min_count and not gaps and 0 <= age <= max_delay
     return {"ok": ok, "count": len(bars), "missing_bars": gaps,
+            "missing_intervals_utc": missing_intervals(bars, seconds),
+            "latest_contiguous_count": len(latest_contiguous_bars(bars, seconds)),
             "seconds_since_last_close": age,
             "last_close_utc": datetime.fromtimestamp(bars[-1].start + seconds, tz=timezone.utc).isoformat(),
             "reason": "ok" if ok else ("insufficient_bars" if len(bars) < min_count else
@@ -144,10 +174,11 @@ def market_snapshot(client: Any, *, product_id: str = PRODUCT_ID, now: int | Non
         bars = fetch_candles(client, product_id, tf, now=now, count=260 if tf == "1h" else 200)
         if tf == "1h":
             hourly = bars
-        snapshots[tf] = {"quality": quality(bars, BAR_SECONDS[tf], now=now), "metrics": metrics(bars)}
+        snapshots[tf] = {"quality": quality(bars, BAR_SECONDS[tf], now=now),
+                         "metrics": metrics(latest_contiguous_bars(bars, BAR_SECONDS[tf]))}
     four = aggregate_four_hour(hourly or [])
     snapshots["4h"] = {"quality": quality(four, BAR_SECONDS["4h"], now=now, min_count=40),
-                         "metrics": metrics(four)}
+                         "metrics": metrics(latest_contiguous_bars(four, BAR_SECONDS["4h"]))}
     all_ok = all(v["quality"]["ok"] and v["metrics"]["status"] == "OK"
                  for v in snapshots.values())
     return {"mode": "READ_ONLY_RESEARCH", "product_id": product_id,
