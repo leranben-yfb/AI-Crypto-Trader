@@ -113,3 +113,31 @@ git pull origin feature/coinbase-readonly-foundation
 ```
 
 Four new tests bring the expected suite to **63 tests**. Their Windows execution is pending. Output is stored under ignored `runtime/daily_folds.json`. No Coinbase access or trading permissions are needed.
+
+## December 31: 63 tests passed — comparison of daily folds and continuous daily results
+
+The owner confirmed **63 unit tests passed** and submitted the independent daily-fold run:
+
+| Independent day (UTC) | Closed trades | Mark-to-market estimated P&L | Position open at day end |
+| --- | ---: | ---: | --- |
+| Dec 26–27 | 0 | +$0.4048 | Yes |
+| Dec 27–28 | 1 | -$12.7142 | No |
+| Dec 28–29 | 0 | $0.00 | No |
+| Dec 29–30 | 0 | $0.00 | No |
+| Dec 30–31 | 2 | +$14.0068 | No |
+
+These are **separately reset** daily paper accounts, NOT an additive five-day performance result. The first day retained an unrealized position at its boundary. Changes to the same position across days are only represented correctly by **one continuous replay**, which the original five-day backtest already performs. No day shows a short entry because the current research strategy generated no WATCH_SHORT candidates in this small window.
+
+### New continuous day-by-day mark-to-market report
+
+`historical_backtest.py` now emits a closed-15-minute-bar **equity_curve** for the same uninterrupted paper account (one cash balance and carried positions across the five-day period). `continuous_days.py` transforms that curve into daily boundaries, keeps positions and cooldowns intact, and verifies that the last daily mark exactly equals the full backtest ending equity. Day-to-day P&L is calculated from changes in **mark-to-market equity**; open positions are not forced closed at day boundaries. Each window also reports its available candle coverage and opened/closed trades.
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_continuous_days.py --history-file runtime/btc_futures_history.json --equity 10000
+```
+
+Four additional regression tests bring the expected suite to **67 tests**, pending confirmation on the owner's Windows machine. The report is written to ignored `runtime/continuous_days.json`. The first daily window can be one candle short because the original backtest interval began partway through an aligned 15-minute period; `complete_candle_coverage` makes this visible rather than implying complete coverage.
+
+Important: the daily equity curve only marks **candle closing prices**, not intrabar highs/lows or liquidation risk. The experiment is in-sample, excludes actual contract funding, changing exchange margin requirements and execution costs beyond assumed fees/slippage, and is not real trading performance.
