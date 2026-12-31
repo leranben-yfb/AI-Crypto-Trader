@@ -45,7 +45,7 @@ def fetch_history(client, timeframe: str, *, start: int, end: int, product_id: s
     return [rows[key] for key in sorted(rows)]
 
 
-def collect_history(client, *, as_of: int, days: int = 7,
+def collect_history(client, *, as_of: int, days: int = 5,
                     product_id: str = PRODUCT_ID) -> dict:
     if not 1 <= days <= 21:
         raise ValueError("Research window must be 1-21 days")
