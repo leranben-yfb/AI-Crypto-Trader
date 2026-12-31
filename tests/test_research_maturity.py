@@ -9,7 +9,8 @@ def fixtures(n=5,trades=0,funding_hours=1):
     health={"mode":"LOCAL_PAPER_INSPECTION_ONLY",
             "paper":{"hypothetical_account":{"closed_trades":trades,"has_position":False}},
             "expected_candle":{"status":"UP_TO_DATE"},
-            "shadow":{"missed_15m_observation_periods":0},
+            "shadow":{"missed_15m_observation_periods":0,
+                      "latest_contiguous_observed_15m_candles":8},
             "monitor_heartbeat":{"status":"STOPPED"}}
     gates={"mode":"OBSERVED_SIGNAL_GATE_AUDIT_ONLY",
            "total_observed_decisions":n,
@@ -38,9 +39,27 @@ class ResearchMaturityTests(unittest.TestCase):
         h,g,f=fixtures(n=250,trades=31,funding_hours=25)
         h["expected_candle"]["status"]="CANDLE_BEHIND"
         h["shadow"]["missed_15m_observation_periods"]=2
+        h["shadow"]["latest_contiguous_observed_15m_candles"]=1
         result=research_maturity(h,g,f)
         self.assertIn("paper_data_current_at_inspection",result["unmet_research_targets"])
-        self.assertIn("no_missing_observation_periods",result["unmet_research_targets"])
+        self.assertIn("recent_contiguous_observation_streak",result["unmet_research_targets"])
+        self.assertEqual(result["historic_missing_15m_observation_periods"],2)
+
+    def test_historic_gaps_do_not_permanently_fail_clean_recent_streak(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        h["shadow"]["missed_15m_observation_periods"]=2
+        h["shadow"]["latest_contiguous_observed_15m_candles"]=12
+        result=research_maturity(h,g,f)
+        self.assertEqual(result["historic_missing_15m_observation_periods"],2)
+        self.assertTrue(result["checks"]["recent_contiguous_observation_streak"]["met"])
+        self.assertFalse(result["trade_authorized"])
+
+    def test_recent_streak_unknown_fails_closed(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        del h["shadow"]["latest_contiguous_observed_15m_candles"]
+        result=research_maturity(h,g,f)
+        self.assertIn("recent_contiguous_observation_streak",
+                      result["unmet_research_targets"])
 
     def test_open_position_is_never_certified_by_samples(self):
         h,g,f=fixtures(n=250,trades=31,funding_hours=25)
