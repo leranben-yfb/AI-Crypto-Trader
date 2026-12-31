@@ -1,0 +1,97 @@
+"""Restart-safe, read-only shadow decision journal.
+
+Records at most one research decision per *closed 15-minute candle* in a
+local JSON file. Does NOT maintain a paper account or submit orders.
+There are intentionally no exchange/SDK imports here.
+"""
+from __future__ import annotations
+
+import json
+import os
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from research_signals import evaluate
+
+SCHEMA = 1
+
+
+@contextmanager
+def exclusive_lock(path: Path):
+    """Fail closed if another process owns the journal or a crashed lock remains."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = path.with_suffix(path.suffix + ".lock")
+    fd = os.open(str(lock), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("Research process lock; remove only when no process is running.\n")
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def load_journal(path: Path) -> dict:
+    if not Path(path).exists():
+        return {"schema": SCHEMA, "entries": []}
+    obj = json.loads(Path(path).read_text(encoding="utf-8"))
+    if obj.get("schema") != SCHEMA or not isinstance(obj.get("entries"), list):
+        raise ValueError("Unrecognized shadow journal schema")
+    entries = obj["entries"]
+    timestamps = [int(x["bar_close_unix"]) for x in entries]
+    if timestamps != sorted(set(timestamps)):
+        raise ValueError("Out-of-order or duplicated decision journal")
+    return obj
+
+
+def record_snapshot(path: Path, snapshot: dict) -> dict:
+    """Persist one decision for the latest completed 15m candle, idempotently."""
+    if snapshot.get("mode") != "READ_ONLY_RESEARCH":
+        raise ValueError("Not a read-only research snapshot")
+    frame = snapshot.get("timeframes", {}).get("15m", {})
+    quality = frame.get("quality") or {}
+    close = quality.get("last_close_utc")
+    if not close:
+        raise ValueError("No completed 15m candle")
+    dt = datetime.fromisoformat(str(close).replace("Z", "+00:00"))
+    if dt.tzinfo is None or dt.utcoffset().total_seconds() != 0:
+        raise ValueError("Candle end timestamp must be UTC")
+    ts = int(dt.timestamp())
+    if ts % 900:
+        raise ValueError("Unaligned 15m candle timestamp")
+    if not quality.get("ok") or not snapshot.get("data_usable_for_research"):
+        raise ValueError("Refusing to journal a trading candidate with stale or incomplete market data")
+    decision = evaluate(snapshot)
+    if decision.get("trade_authorized") is not False:
+        raise ValueError("Unexpected trading authority in research model")
+    entry = {
+        "bar_close_unix": ts,
+        "bar_close_utc": dt.isoformat(),
+        "model": decision["model"],
+        "action": decision["action"],
+        "reasons": decision["reasons"],
+        "research_only": True,
+    }
+    path = Path(path)
+    with exclusive_lock(path):
+        data = load_journal(path)
+        events = data["entries"]
+        if events and ts < int(events[-1]["bar_close_unix"]):
+            raise ValueError("Out-of-order market snapshot; journal unchanged")
+        if events and ts == int(events[-1]["bar_close_unix"]):
+            if any(entry[k] != events[-1].get(k) for k in ("model", "action", "reasons")):
+                raise ValueError("Conflicting decisions for the same candle")
+            return {"status": "ALREADY_RECORDED", "entry": events[-1], "total_entries": len(events)}
+        events.append(entry)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(path.suffix + ".tmp")
+        try:
+            with temp.open("w", encoding="utf-8") as handle:
+                json.dump(data, handle, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+    return {"status": "RECORDED", "entry": entry, "total_entries": len(events)}
