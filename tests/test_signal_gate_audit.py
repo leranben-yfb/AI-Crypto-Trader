@@ -44,6 +44,24 @@ class SignalGateAuditTests(unittest.TestCase):
         self.assertEqual(r["timeframe_trend_counts"]["4h"]["BULL"],2)
         self.assertEqual(len(r["flat_reason_counts"]),2)
 
+    def test_source_version_eras_separate_and_legacy_unknown(self):
+        first = decision(1800)
+        first["research_source_sha256"] = "a" * 64
+        next_one = decision(2700)
+        next_one["research_source_sha256"] = "b" * 64
+        old = decision(3600)
+        self.write([first, next_one, old])
+        report = summarize_signal_gates(self.path)
+        self.assertEqual(report["research_code_eras_observed"], 2)
+        self.assertEqual(report["legacy_without_source_fingerprint"], 1)
+
+    def test_invalid_source_fingerprint_rejected(self):
+        item = decision(1800)
+        item["research_source_sha256"] = "not-a-sha256"
+        self.write([item])
+        with self.assertRaisesRegex(ValueError, "fingerprint"):
+            summarize_signal_gates(self.path)
+
     def test_legacy_missing_trends_marked_unknown(self):
         self.write([decision(1800)])
         r=summarize_signal_gates(self.path)
