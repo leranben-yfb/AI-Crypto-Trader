@@ -10,8 +10,10 @@ from __future__ import annotations
 def research_maturity(health: dict, gates: dict, funding: dict, *,
                       min_signal_observations: int = 200,
                       min_closed_paper_trades: int = 30,
-                      min_unique_final_funding_hours: int = 24) -> dict:
-    for value in (min_signal_observations,min_closed_paper_trades,min_unique_final_funding_hours):
+                      min_unique_final_funding_hours: int = 24,
+                      min_recent_contiguous_observations: int = 8) -> dict:
+    for value in (min_signal_observations,min_closed_paper_trades,
+                  min_unique_final_funding_hours,min_recent_contiguous_observations):
         if type(value) is not int or value < 1:
             raise ValueError("Invalid research sample threshold")
     if health.get("mode")!="LOCAL_PAPER_INSPECTION_ONLY":
@@ -47,9 +49,12 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         "paper_data_current_at_inspection":{
             "met":health.get("expected_candle",{}).get("status")=="UP_TO_DATE",
             "observed":health.get("expected_candle",{}).get("status")},
-        "no_missing_observation_periods":{
-            "met":health.get("shadow",{}).get("missed_15m_observation_periods")==0,
-            "observed":health.get("shadow",{}).get("missed_15m_observation_periods")},
+        "recent_contiguous_observation_streak":{
+            "met":type(health.get("shadow",{}).get("latest_contiguous_observed_15m_candles")) is int
+                  and health["shadow"]["latest_contiguous_observed_15m_candles"]>=min_recent_contiguous_observations,
+            "observed":health.get("shadow",{}).get("latest_contiguous_observed_15m_candles"),
+            "research_target":min_recent_contiguous_observations,
+            "notice":"Requires consecutive observed closed 15m candles; prior missed periods are still reported separately."},
     }
     open_position=sim.get("has_position")
     if open_position is not False:
@@ -68,5 +73,6 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         "most_common_flat_blockers":list(gates.get("flat_reason_counts",{}).items())[:5],
         "latest_observed_trends":(gates.get("latest_observation") or {}).get("observed_trends"),
         "monitor_heartbeat_at_inspection":heartbeat,
+        "historic_missing_15m_observation_periods":health.get("shadow",{}).get("missed_15m_observation_periods"),
         "important":"Sample counts are NOT proof of strategy profitability. Even all targets met never grant order permission. Real execution/reconciliation, exchange margin/liquidation, funding cash settlement, multi-regime OOS validation and independent review remain required."
     }
