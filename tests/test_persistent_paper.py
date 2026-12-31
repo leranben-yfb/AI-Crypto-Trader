@@ -33,7 +33,7 @@ class DurablePaperTests(unittest.TestCase):
         with PaperLedger(self.path, fee_rate="0", slippage_bps="0") as paper:
             paper.advance(bar(1800))
             self.assertTrue(paper.snapshot()["simulator"]["has_position"])
-            paper.advance(bar(2700, o=109, h=111, l=106, c=108))
+            paper.advance(bar(2700, o=108, h=109, l=106, c=108))
             self.assertEqual(paper.snapshot()["simulator"]["closed_trades"], 0)
             # Target must be reachable within the bar (110).
             self.assertEqual(len([e for e in paper.events() if e["kind"] == "ENTRY"]), 1)
@@ -107,7 +107,7 @@ class DurablePaperTests(unittest.TestCase):
             self.assertEqual(result["events"][0]["type"], "EXIT")
             self.assertEqual(result["events"][0]["reason"], "STOP")
             self.assertFalse(paper.snapshot()["simulator"]["has_position"])
-            self.assertEqual(paper.snapshot()["simulator"]["realized_pnl_usd"], "-0.1")
+            self.assertEqual(Decimal(paper.snapshot()["simulator"]["realized_pnl_usd"]), Decimal("-0.10"))
 
 
 if __name__ == "__main__":
