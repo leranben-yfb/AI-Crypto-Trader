@@ -37,6 +37,27 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(r["actions"]["WATCH_LONG"],1)
         self.assertEqual(r["seconds_since_last_observation"],290)
 
+    def test_old_gap_is_preserved_while_recent_streak_recovers(self):
+        a=1798737300
+        self.write([row(a,"FLAT",a+10),
+                    row(a+2700,"FLAT",a+2710),
+                    row(a+3600,"FLAT",a+3610),
+                    row(a+4500,"FLAT",a+4510)])
+        r=summarize(self.path,now=datetime.fromtimestamp(a+4600,timezone.utc))
+        self.assertEqual(r["missed_15m_observation_periods"],2)
+        self.assertEqual(r["latest_contiguous_observed_15m_candles"],3)
+        self.assertEqual(r["longest_contiguous_observed_15m_candles"],3)
+
+    def test_new_gap_resets_only_recent_streak(self):
+        a=1798737300
+        self.write([row(a,"FLAT",a+10),
+                    row(a+900,"FLAT",a+910),
+                    row(a+3600,"FLAT",a+3610)])
+        r=summarize(self.path,now=datetime.fromtimestamp(a+3700,timezone.utc))
+        self.assertEqual(r["missed_15m_observation_periods"],2)
+        self.assertEqual(r["latest_contiguous_observed_15m_candles"],1)
+        self.assertEqual(r["longest_contiguous_observed_15m_candles"],2)
+
     def test_legacy_observation_never_faked(self):
         a=1798737300
         self.write([row(a,"FLAT")])
