@@ -192,33 +192,39 @@ class PaperLedger:
             self.db.execute("ROLLBACK")
             raise
 
-    def skip_confirmed_venue_closure(self, *, next_bar_start: int) -> dict:
-        """Advance timing watermark across confirmed NONTRADABLE candles only.
+    def advance_over_confirmed_venue_closure(self, bar) -> dict:
+        """One ATOMIC transition from prior real candle to next real candle.
 
-        Never generate OHLC, profit, signal or fills. Requires no active or
-        pending hypothetical exposure: candle-only stops cannot protect a
-        position during a closed venue. All state and evidence saved atomically.
+        Nontradable intervals are not manufactured as OHLC, fills or signals.
+        A crash cannot leave the account at a fake 'last processed' candle
+        because the closure marker and first genuine reopened candle commit
+        together. Fail closed on ANY open or pending paper exposure.
         """
         self.db.execute("BEGIN IMMEDIATE")
         try:
             sim, eligible = self._read()
             previous = sim.last_bar_start
             if previous is None:
-                raise ValueError("Cannot skip closure before initial real candle")
-            periods = confirmed_gap_periods(previous, next_bar_start)
+                raise ValueError("Cannot bridge closure before initial real candle")
+            periods = confirmed_gap_periods(previous, bar.start)
             if sim.position is not None or sim.pending is not None or eligible is not None:
                 raise ValueError("Exposure exists across venue maintenance; manual paper review required")
-            # The last CLOSE/mark stays from the last ACTUALLY observed candle.
-            # The watermark only advances to the last nontradable bar start.
-            sim.last_bar_start = next_bar_start - 900
-            record={"type":"VENUE_CLOSED","time":sim.last_bar_start,
-                    "previous_real_bar_start":previous,
-                    "next_real_bar_start":next_bar_start,
-                    "unobserved_nontradable_candles":periods}
-            self._save(sim,None,[("VENUE_CLOSED",sim.last_bar_start,record)])
+            # Synthetic timestamp is private to this transaction, used only
+            # to satisfy simulator's strict monotonic 15m step check. The
+            # persisted watermark always denotes the ACTUAL reopened candle.
+            sim.last_bar_start = bar.start - 900
+            fills = sim.advance(bar, seconds=900)
+            if fills or sim.position is not None or sim.pending is not None:
+                raise ValueError("Unexpected simulated fill across closed venue")
+            marker = {"type":"VENUE_CLOSED","time":bar.start-900,
+                      "previous_real_bar_start":previous,
+                      "next_real_bar_start":bar.start,
+                      "unobserved_nontradable_candles":periods}
+            self._save(sim,None,[("VENUE_CLOSED",bar.start-900,marker)])
             self.db.execute("COMMIT")
-            return {"status":"CONFIRMED_VENUE_CLOSED_INTERVAL_SKIPPED",
-                    "nontradable_candles":periods}
+            return {"status":"PROCESSED","bar_start":bar.start,
+                    "events":[],"snapshot":sim.summary(),
+                    "confirmed_nontradable_candles_skipped":periods}
         except Exception:
             if self.db.in_transaction:
                 self.db.execute("ROLLBACK")
