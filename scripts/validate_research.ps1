@@ -20,11 +20,12 @@ $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd_HHmmss")
 $fullLog = Join-Path $logs ("check_" + $stamp + ".txt")
 $latest = Join-Path $runtime "validation_latest.txt"
 $results = New-Object System.Collections.Generic.List[string]
+. (Join-Path $PSScriptRoot "validation_logging.ps1")
 
 function Log-Line([string]$message) {
     $line = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ") + " " + $message
     Write-Host $line
-    Add-Content -LiteralPath $fullLog -Value $line
+    Write-ValidationLogText -Path $fullLog -Text ($line + [Environment]::NewLine)
     $script:results.Add($line)
 }
 
@@ -47,10 +48,17 @@ function Run-Checked([string]$label, [string]$executable, [string[]]$arguments) 
         $ErrorActionPreference = $priorErrorAction
     }
     if ($null -ne $output) {
+        # One buffered append per command rather than hundreds of Add-Content
+        # writer opens; Windows PowerShell 5.1 can otherwise raise
+        # "Stream was not readable" while collecting verbose unittest output.
+        $buffer = New-Object System.Text.StringBuilder
         foreach ($item in $output) {
             $line = [string]$item
-            Add-Content -LiteralPath $fullLog -Value $line
+            [void]$buffer.AppendLine($line)
             if ($label -ne "unit_tests") { Write-Host $line }
+        }
+        if ($buffer.Length -gt 0) {
+            Write-ValidationLogText -Path $fullLog -Text $buffer.ToString()
         }
     }
     if ($code -ne 0) {
