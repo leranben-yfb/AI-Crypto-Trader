@@ -30,14 +30,16 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
     funded_hours=funding.get("observed_final_hours",0)
     current_source_observed=gates.get("current_source_observed_decisions",0)
     current_source_streak=gates.get("latest_contiguous_current_source_decisions",0)
-    if any(type(n) is not int or n < 0 for n in (observed,trades,funded_hours,current_source_observed,current_source_streak)):
+    current_source_trades=gates.get("current_source_closed_paper_trades",0)
+    if any(type(n) is not int or n < 0 for n in (observed,trades,funded_hours,current_source_observed,current_source_streak,current_source_trades)):
         raise ValueError("Invalid sample sizes")
     if sum(actions.get(a,0) for a in ("FLAT","WATCH_LONG","WATCH_SHORT"))!=observed:
         raise ValueError("Observed actions and total do not reconcile")
     # A malformed research audit must never manufacture a current-model
     # sampling milestone, even if the aggregate counts look convincing.
     current_actions=gates.get("current_source_observed_actions")
-    if current_source_observed>observed or current_source_streak>current_source_observed:
+    if (current_source_observed>observed or current_source_streak>current_source_observed
+            or current_source_trades>trades):
         raise ValueError("Current source observation totals do not reconcile")
     if current_actions is not None:
         if not isinstance(current_actions,dict) or any(
@@ -65,6 +67,10 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         "enough_closed_paper_trades":{
             "met":trades>=min_closed_paper_trades,
             "observed":trades,"research_target":min_closed_paper_trades},
+        "enough_current_source_closed_paper_trades":{
+            "met":current_source_trades>=min_closed_paper_trades,
+            "observed":current_source_trades,"research_target":min_closed_paper_trades,
+            "notice":"Completed actual local simulated fills linked through their recorded entry intent to a genuinely observed source-coded strategy decision. Unknown and prior-source trades cannot qualify."},
         "enough_unique_final_funding_hours":{
             "met":funded_hours>=min_unique_final_funding_hours,
             "observed":funded_hours,"research_target":min_unique_final_funding_hours},
@@ -93,6 +99,7 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         "unmet_research_targets":failed,
         "observed_action_counts":actions,
         "current_source_observed_actions":gates.get("current_source_observed_actions"),
+        "current_source_closed_paper_trades":current_source_trades,
         "current_source_sha256":gates.get("current_source_sha256"),
         "historic_unknown_code_source_decisions":gates.get("legacy_without_source_fingerprint"),
         "historic_distinct_code_source_revisions":gates.get("research_code_eras_observed"),
