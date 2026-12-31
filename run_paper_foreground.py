@@ -57,7 +57,11 @@ def run_paper_foreground(client, *, interval_seconds: int = 60,
                 results.append(result)
                 if max_cycles is None or count < max_cycles:
                     sleep(interval_seconds)
-        except BaseException:
+        except KeyboardInterrupt:
+            if heartbeat_path is not None:
+                write_heartbeat(heartbeat_path, state="STOPPED", cycles=count)
+            raise
+        except Exception:
             if heartbeat_path is not None:
                 write_heartbeat(heartbeat_path, state="HALTED", cycles=count)
             raise
