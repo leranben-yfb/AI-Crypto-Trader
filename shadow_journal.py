@@ -72,6 +72,12 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
         "action": decision["action"],
         "reasons": decision["reasons"],
         "research_only": True,
+        "hypothetical_setup": {
+            key: decision[key] for key in (
+                "reference_price", "hypothetical_stop", "hypothetical_target",
+                "hypothetical_reward_risk"
+            ) if key in decision
+        },
     }
     path = Path(path)
     with exclusive_lock(path):
@@ -80,7 +86,7 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
         if events and ts < int(events[-1]["bar_close_unix"]):
             raise ValueError("Out-of-order market snapshot; journal unchanged")
         if events and ts == int(events[-1]["bar_close_unix"]):
-            if any(entry[k] != events[-1].get(k) for k in ("model", "action", "reasons")):
+            if any(entry[k] != events[-1].get(k) for k in ("model", "action", "reasons", "hypothetical_setup")):
                 raise ValueError("Conflicting decisions for the same candle")
             return {"status": "ALREADY_RECORDED", "entry": events[-1], "total_entries": len(events)}
         events.append(entry)
