@@ -1,0 +1,72 @@
+"""Conservative offline BTC research maturity summary, NEVER live permission.
+
+The thresholds below are research sampling targets, not statistically
+sufficient evidence of an edge or a substitute for exchange-side protections.
+No Coinbase access, no order endpoints, no modification to paper records.
+"""
+from __future__ import annotations
+
+
+def research_maturity(health: dict, gates: dict, funding: dict, *,
+                      min_signal_observations: int = 200,
+                      min_closed_paper_trades: int = 30,
+                      min_unique_final_funding_hours: int = 24) -> dict:
+    for value in (min_signal_observations,min_closed_paper_trades,min_unique_final_funding_hours):
+        if type(value) is not int or value < 1:
+            raise ValueError("Invalid research sample threshold")
+    if health.get("mode")!="LOCAL_PAPER_INSPECTION_ONLY":
+        raise ValueError("Invalid paper health source")
+    if gates.get("mode")!="OBSERVED_SIGNAL_GATE_AUDIT_ONLY":
+        raise ValueError("Invalid signal research source")
+    if funding.get("mode")!="OBSERVED_FINAL_FUNDING_ONLY":
+        raise ValueError("Invalid funding research source")
+    paper=health.get("paper") or {}
+    sim=paper.get("hypothetical_account") or {}
+    actions=gates.get("actions") or {}
+    observed=gates.get("total_observed_decisions",0)
+    trades=sim.get("closed_trades",0)
+    funded_hours=funding.get("observed_final_hours",0)
+    if any(type(n) is not int or n < 0 for n in (observed,trades,funded_hours)):
+        raise ValueError("Invalid sample sizes")
+    if sum(actions.get(a,0) for a in ("FLAT","WATCH_LONG","WATCH_SHORT"))!=observed:
+        raise ValueError("Observed actions and total do not reconcile")
+    if health.get("monitor_heartbeat") is None:
+        heartbeat="NOT_INSPECTED"
+    else:
+        heartbeat=health["monitor_heartbeat"].get("status","UNKNOWN")
+    checks={
+        "enough_actual_observed_signal_decisions":{
+            "met":observed>=min_signal_observations,
+            "observed":observed,"research_target":min_signal_observations},
+        "enough_closed_paper_trades":{
+            "met":trades>=min_closed_paper_trades,
+            "observed":trades,"research_target":min_closed_paper_trades},
+        "enough_unique_final_funding_hours":{
+            "met":funded_hours>=min_unique_final_funding_hours,
+            "observed":funded_hours,"research_target":min_unique_final_funding_hours},
+        "paper_data_current_at_inspection":{
+            "met":health.get("expected_candle",{}).get("status")=="UP_TO_DATE",
+            "observed":health.get("expected_candle",{}).get("status")},
+        "no_missing_observation_periods":{
+            "met":health.get("shadow",{}).get("missed_15m_observation_periods")==0,
+            "observed":health.get("shadow",{}).get("missed_15m_observation_periods")},
+    }
+    open_position=sim.get("has_position")
+    if open_position is not False:
+        checks["paper_position_fully_reconciled"]={
+            "met":False,
+            "observed":"OPEN_OR_UNKNOWN",
+            "notice":"Research gate does not certify open-position settlement."}
+    failed=[name for name,item in checks.items() if not item["met"]]
+    return {
+        "mode":"OFFLINE_BTC_RESEARCH_MATURITY_ONLY",
+        "status":"INSUFFICIENT_FORWARD_EVIDENCE" if failed else "SAMPLE_TARGETS_MET_MANUAL_REVIEW_ONLY",
+        "trade_authorized":False,
+        "checks":checks,
+        "unmet_research_targets":failed,
+        "observed_action_counts":actions,
+        "most_common_flat_blockers":list(gates.get("flat_reason_counts",{}).items())[:5],
+        "latest_observed_trends":(gates.get("latest_observation") or {}).get("observed_trends"),
+        "monitor_heartbeat_at_inspection":heartbeat,
+        "important":"Sample counts are NOT proof of strategy profitability. Even all targets met never grant order permission. Real execution/reconciliation, exchange margin/liquidation, funding cash settlement, multi-regime OOS validation and independent review remain required."
+    }
