@@ -114,6 +114,41 @@ class DurablePaperBridgeTests(unittest.TestCase):
                 update_paper_ledger(later, log, paper)
             self.assertEqual(paper.snapshot()["last_bar_start"], END - STEP)
 
+    def test_old_gap_before_watermark_does_not_block_safe_catchup(self):
+        with PaperLedger(self.db) as paper:
+            update_paper_ledger(history(), journal([]), paper)
+            later = history()
+            for row in later["timeframes"]["15m"]:
+                row["start"] = str(int(row["start"]) + STEP)
+            later["as_of_utc"] = utc(END + STEP)
+            del later["timeframes"]["15m"][2]  # gap well before persisted watermark
+            result = update_paper_ledger(later, journal([]), paper)
+            self.assertEqual(result["historical_candles_processed_this_run"], 1)
+            self.assertEqual(paper.snapshot()["last_bar_start"], END)
+
+    def test_new_gap_fails_before_advancing_any_candles(self):
+        with PaperLedger(self.db) as paper:
+            update_paper_ledger(history(), journal([]), paper)
+            later = history()
+            for row in later["timeframes"]["15m"]:
+                row["start"] = str(int(row["start"]) + 3 * STEP)
+            later["as_of_utc"] = utc(END + 3 * STEP)
+            del later["timeframes"]["15m"][-2]
+            with self.assertRaisesRegex(ValueError, "candle gap"):
+                update_paper_ledger(later, journal([]), paper)
+            self.assertEqual(paper.snapshot()["last_bar_start"], END - STEP)
+
+    def test_stale_history_before_watermark_rejected(self):
+        with PaperLedger(self.db) as paper:
+            update_paper_ledger(history(), journal([]), paper)
+            stale = history()
+            for row in stale["timeframes"]["15m"]:
+                row["start"] = str(int(row["start"]) - 20 * STEP)
+            stale["as_of_utc"] = utc(END - 20 * STEP)
+            with self.assertRaisesRegex(ValueError, "older than durable"):
+                update_paper_ledger(stale, journal([]), paper)
+            self.assertEqual(paper.snapshot()["last_bar_start"], END - STEP)
+
     def test_no_exchange_imports(self):
         import durable_paper_bridge
         import run_persistent_paper
