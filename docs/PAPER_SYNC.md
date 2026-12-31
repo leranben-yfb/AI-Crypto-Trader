@@ -37,3 +37,20 @@ The new 5 synthetic tests in `tests/test_paper_sync.py` bring the expected total
 - Actual Coinbase futures funding, margin, liquidation and complete costs are not modeled.
 - Do not run the persistent ledger on multiple machines against an unsynchronized copy. SQLite cannot reconcile independent paper accounts across computers.
 - If the local data lacks the next required candle, do not reset the ledger or fabricate the missing bar. Investigate data quality first.
+
+## First real Windows sync — December 31
+
+Owner confirmed **117/117 tests passed** and executed `run_paper_sync_once.py` with the same read-only Coinbase CDP credential. The operation recorded a new **FLAT** research scan for **2026-12-31 17:45 UTC**, processed **2 new completed 15-minute candles** into the existing SQLite database, and preserved hypothetical paper equity at **$10,000** with **0 orders, 0 paper fills and no position**. The resulting latest processed bar start was `1798738200`. The report counted **2 observed signals awaiting later candle openings**; that does not mean two pending paper orders. No candidate was long or short.
+
+### Improved recovery integrity after the successful sync
+
+`durable_paper_bridge.py` now checks the entire **unprocessed** candle slice for missing bars *before modifying any ledger state*, but will no longer refuse a safe catch-up merely because a historical gap exists in data older than the already-persisted watermark. It also rejects market-history files whose latest candle is strictly older than that watermark. This avoids both a false permanent outage and a stale-data false success. Three new regression tests verify these cases.
+
+**120 tests are now expected**, pending Windows verification and GitHub CI. Use:
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Keep the existing `runtime/paper_account.sqlite` database. A zero-position result and FLAT-only observations are the correct safe outcome; do not create artificial WATCH signals to generate apparent trades.
