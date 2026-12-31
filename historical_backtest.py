@@ -52,8 +52,12 @@ def asof_market(frames: dict[str, list[Bar]], timestamp: int, *, history_bars: i
 
 def run_backtest(payload: dict, *, starting_equity: str = "10000",
                  fee_rate: str = "0.001", slippage_bps: str = "5",
-                 cooldown_bars: int = 4) -> dict:
+                 cooldown_bars: int = 4,
+                 research_evaluator=None) -> dict:
     """Offline research; fail if the 15m execution interval contains a gap."""
+    strategy = evaluate if research_evaluator is None else research_evaluator
+    if not callable(strategy):
+        raise ValueError("Research evaluator must be callable")
     if not 0 <= cooldown_bars <= 96:
         raise ValueError("Invalid cooldown")
     frames = decode(payload)
@@ -73,6 +77,7 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
     sim = PaperSimulator(starting_equity=starting_equity, fee_rate=fee_rate,
                          slippage_bps=slippage_bps)
     decisions = {"FLAT": 0, "WATCH_LONG": 0, "WATCH_SHORT": 0}
+    research_models = set()
     journal = []
     equity_curve = []
     last_exit_index = -cooldown_bars - 1
@@ -91,9 +96,14 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
                              "has_position": sim.position is not None})
         # This decision is made *only after this bar closes*.
         market = asof_market(frames, timestamp)
-        decision = evaluate(market)
-        action = decision["action"]
-        decisions[action] = decisions.get(action, 0) + 1
+        decision = strategy(market)
+        if decision.get("trade_authorized") is not False:
+            raise ValueError("Historical research evaluator unexpectedly permits live trades")
+        action = decision.get("action")
+        if action not in decisions:
+            raise ValueError("Unexpected historical research action")
+        research_models.add(decision["model"])
+        decisions[action] += 1
         if i >= len(execution) - 1 or sim.pending is not None or sim.position is not None:
             continue
         if i - last_exit_index <= cooldown_bars or action not in ("WATCH_LONG", "WATCH_SHORT"):
@@ -116,6 +126,7 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
 
     return {"mode": "OFFLINE_PAPER_BACKTEST", "product_id": payload["product_id"],
             "research_days": research_days, "bars_processed": len(execution),
+        "research_model_ids": sorted(research_models), "trade_authorized": False,
             "decisions": decisions, "simulator": sim.summary(),
             "performance": {key: value for key, value in attribution.items() if key != "trades"},
             "trades": attribution["trades"], "journal": journal,
