@@ -15,6 +15,7 @@ from urllib.parse import quote
 from persistent_paper import _load
 from shadow_status import summarize as shadow_summary
 from paper_heartbeat import inspect_heartbeat
+from paper_candle_schedule import candle_schedule
 
 
 def _utc(ts: int) -> str:
@@ -35,6 +36,7 @@ def local_health(ledger_path: Path, journal_path: Path, *,
         return {"mode": "LOCAL_PAPER_INSPECTION_ONLY", "status": "NOT_INITIALIZED",
                 "ledger_exists": False, "paper": None,
                 "monitor_heartbeat": heartbeat,
+                "expected_candle": candle_schedule(None, now=now),
                 "shadow": shadow_summary(journal_path, now=now),
                 "notice": "No paper ledger found; this does not indicate a live broker account."}
     # URI mode=ro prevents schema writes and creating an empty database.
@@ -62,6 +64,7 @@ def local_health(ledger_path: Path, journal_path: Path, *,
         "status": status,
         "ledger_exists": True,
         "monitor_heartbeat": heartbeat,
+        "expected_candle": candle_schedule(last_closed, now=now),
         "paper": {
             "hypothetical_account": sim.summary(),
             "last_processed_bar_start_utc": _utc(watermark) if watermark is not None else None,
