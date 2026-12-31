@@ -29,17 +29,23 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
     if not bars:
         raise ValueError("No closed 15-minute candles")
     step = BAR_SECONDS["15m"]
-    for previous, current in zip(bars, bars[1:]):
-        if current.start != previous.start + step:
-            raise ValueError("Historical 15-minute candle gap; paper state unchanged")
     state = ledger.snapshot()
     watermark = state["last_bar_start"]
     if watermark is not None:
+        if bars[-1].start < watermark:
+            # A stale history file cannot establish the account's current mark.
+            raise ValueError("Paper history is older than durable ledger watermark")
         newer = [b for b in bars if b.start > watermark]
         if newer and newer[0].start != watermark + step:
             raise ValueError("Paper candle catch-up gap; cannot resume safely")
     else:
         newer = bars
+    # Only the unprocessed candle segment needs contiguous OHLC. Older
+    # irrelevant gaps must not permanently block a safely persisted account.
+    # Preflight the FULL unprocessed slice before making any ledger writes.
+    for previous, current in zip(newer, newer[1:]):
+        if current.start != previous.start + step:
+            raise ValueError("Historical 15-minute candle gap; paper state unchanged")
 
     statistics = {
         "legacy_without_observation_time": legacy,
