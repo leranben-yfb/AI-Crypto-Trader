@@ -141,3 +141,29 @@ git pull origin feature/coinbase-readonly-foundation
 Four additional regression tests bring the expected suite to **67 tests**, pending confirmation on the owner's Windows machine. The report is written to ignored `runtime/continuous_days.json`. The first daily window can be one candle short because the original backtest interval began partway through an aligned 15-minute period; `complete_candle_coverage` makes this visible rather than implying complete coverage.
 
 Important: the daily equity curve only marks **candle closing prices**, not intrabar highs/lows or liquidation risk. The experiment is in-sample, excludes actual contract funding, changing exchange margin requirements and execution costs beyond assumed fees/slippage, and is not real trading performance.
+
+## December 31 — continuous daily P&L verified; next read-only shadow journal
+
+The owner confirmed **67 tests passed**. The continuous five-day report reconciled exactly to the original hypothetical **-$11.0696428364** result with ending paper equity **$9,988.9303571636** and 3 closed paper trades. Maximum **closed-15m-bar** equity drawdown was **$21.12586553** (not a true intrabar or liquidation-aware maximum drawdown).
+
+| Continuous slice (UTC) | MTM change | Entries | Exits | Position at end |
+| --- | ---: | ---: | ---: | --- |
+| Dec 26–27 | +$0.4048 | 1 | 0 | Open |
+| Dec 27–28 | -$13.1261 | 0 | 1 | Flat |
+| Dec 28–29 | $0.00 | 0 | 0 | Flat |
+| Dec 29–30 | $0.00 | 0 | 0 | Flat |
+| Dec 30–31 | +$1.6517 | 2 | 2 | Flat |
+
+The first window contained 95/96 possible completed bars due to the source window boundary. Unlike the independently reset daily folds, this is one continuous hypothetical account and **daily changes sum to the complete five-day P&L**.
+
+### Read-only, restart-safe shadow research journal
+
+`shadow_journal.py` and `run_shadow_once.py` add an intentionally narrow next step toward continuous paper operation: use the existing **read-only** CDP key for one research scan, record its resulting FLAT / WATCH candidate at most once per completed 15m candle, and persist it to `runtime/shadow_decisions.json`. An exclusive lock blocks concurrent writers. Atomic file replacement protects journal state. Failed/stale market data, out-of-order scans, and conflicting same-candle decisions fail closed. No orders are created, no paper positions are maintained yet, and no polling/scheduling service is installed.
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_shadow_once.py --key-file "C:\Users\leran\Desktop\CBONE\cdp_api_key.json"
+```
+
+The new nine focused tests bring the expected total to **76**, pending verification on the owner's Windows PC. Run the last command twice in the same 15m candle to verify `RECORDED` followed by `ALREADY_RECORDED`. If a lock file remains after a crash, confirm the previous process is no longer running before removing it. A read-only research decision journal is **not yet** a persistent paper-trading service, validated strategy, or live futures execution system.
