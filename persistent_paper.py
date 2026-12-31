@@ -44,7 +44,8 @@ def _dump(sim: PaperSimulator, waiting_for: int | None = None) -> str:
             "side": pending.side, "contracts": pending.contracts,
             "stop": str(pending.stop), "target": str(pending.target)
         } if pending else None,
-        "pending_eligible_start": waiting_for
+        "pending_eligible_start": waiting_for,
+        "closed_trades": sim.trades
     }, sort_keys=True)
 
 
@@ -56,6 +57,9 @@ def _load(payload: str) -> tuple[PaperSimulator, int | None]:
                          contract_btc=d["contract_btc"], fee_rate=d["fee_rate"],
                          slippage_bps=d["slippage_bps"])
     sim.cash = _decimal(d["cash"])
+    if not isinstance(d.get("closed_trades"), list):
+        raise ValueError("Missing paper trade history")
+    sim.trades = d["closed_trades"]
     if sim.cash < 0:
         raise ValueError("Paper account has negative cash")
     sim.last_bar_start = d["last_bar_start"]
