@@ -53,5 +53,5 @@ def summarize(path, *, now: datetime | None = None) -> dict:
         "last_candle_close_utc": latest_close,
         "last_observed_utc": last_observed.isoformat() if last_observed else None,
         "seconds_since_last_observation": round(lag_seconds) if lag_seconds is not None else None,
-        "warning": "Missed candle periods are unobserved decisions, not inferred trades. No exchange account positions represented."
+        "warning": "Missed periods count gaps BETWEEN recorded candles only; with one entry uptime and earlier gaps are unknown. Missing scans never imply FLAT. No real positions."
     }
