@@ -50,6 +50,29 @@ class PaperSyncTests(unittest.TestCase):
             replay.assert_called_once()
             self.assertIs(replay.call_args.args[2], ledger)
 
+    def test_unusable_post_maintenance_indicators_never_create_flat_signal(self):
+        snap={"mode":"READ_ONLY_RESEARCH","data_usable_for_research":False,
+              "timeframes":{"15m":{"quality":{"ok":False,
+                  "reason":"insufficient_contiguous_history"}}}}
+        with patch("paper_sync.market_snapshot",return_value=snap), \
+             patch("paper_sync.record_snapshot") as record, \
+             patch("paper_sync.collect_history",return_value={"timeframes":{}}), \
+             patch("paper_sync.save_history"), \
+             patch("paper_sync.load_journal",return_value={"schema":1,"entries":[]}), \
+             patch("paper_sync.PaperLedger") as ledger_type, \
+             patch("paper_sync.update_paper_ledger",return_value={
+                 "historical_candles_processed_this_run":1,
+                 "confirmed_nontradable_15m_candles_skipped":4,
+                 "observed_signal_handling":{},
+                 "ledger":{"simulator":{"equity_usd":"10000","has_position":False}},
+                 "new_fill_events":[]}) as replay:
+            result=synchronize_once(Mock(),**self.kw)
+        record.assert_not_called()
+        replay.assert_called_once()
+        self.assertIsNone(result["research_scan"]["action"])
+        self.assertEqual(result["research_scan"]["status"],"DATA_UNUSABLE_NOT_RECORDED")
+        self.assertEqual(result["confirmed_nontradable_15m_candles_skipped"],4)
+
     def test_failed_candle_fetch_never_opens_ledger(self):
         with patch("paper_sync.market_snapshot", return_value={}), \
              patch("paper_sync.record_snapshot", return_value=observation()), \
