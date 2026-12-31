@@ -37,6 +37,13 @@ class ShadowJournalTests(unittest.TestCase):
         self.assertEqual(second["status"], "ALREADY_RECORDED")
         self.assertEqual(len(load_journal(self.path)["entries"]), 1)
 
+    def test_observation_records_source_code_fingerprint(self):
+        with patch("shadow_journal.evaluate", return_value=decision()):
+            output = record_snapshot(self.path, snapshot())
+        fingerprint = output["entry"]["research_source_sha256"]
+        self.assertEqual(len(fingerprint), 64)
+        self.assertTrue(all(letter in "0123456789abcdef" for letter in fingerprint))
+
     def test_timeframe_trends_are_persisted_as_diagnostics_only(self):
         source = snapshot()
         for tf, trend in (("15m", "BEAR"), ("1h", "MIXED"),
