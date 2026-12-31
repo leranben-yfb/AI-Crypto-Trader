@@ -19,12 +19,19 @@ def summarize(path, *, now: datetime | None = None) -> dict:
     legacy = 0
     previous = None
     last_observed = None
+    current_contiguous_streak = 0
+    longest_contiguous_streak = 0
     for row in records:
         ts = int(row["bar_close_unix"])
         if previous is not None:
             if ts <= previous or (ts - previous) % 900:
                 raise ValueError("Invalid journal chronology")
-            missing_periods += (ts - previous)//900 - 1
+            gap = (ts - previous)//900 - 1
+            missing_periods += gap
+            current_contiguous_streak = 1 if gap else current_contiguous_streak + 1
+        else:
+            current_contiguous_streak = 1
+        longest_contiguous_streak = max(longest_contiguous_streak, current_contiguous_streak)
         previous = ts
         action = row.get("action")
         if action not in actions:
@@ -49,6 +56,10 @@ def summarize(path, *, now: datetime | None = None) -> dict:
         "total_observations": count,
         "actions": actions,
         "missed_15m_observation_periods": missing_periods,
+        # Cumulative history is preserved; recent clean operation is measured
+        # by the current streak, not erased or made permanently unattainable.
+        "latest_contiguous_observed_15m_candles": current_contiguous_streak,
+        "longest_contiguous_observed_15m_candles": longest_contiguous_streak,
         "legacy_without_observed_timestamp": legacy,
         "last_candle_close_utc": latest_close,
         "last_observed_utc": last_observed.isoformat() if last_observed else None,
