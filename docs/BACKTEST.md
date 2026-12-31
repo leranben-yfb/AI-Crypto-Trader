@@ -61,3 +61,7 @@ On Windows, after pulling the branch and running the expanded **55-test** suite,
 ```
 
 Share the printed `performance`, `trades`, and `simulator` blocks (without credentials or other private data) to inspect the losses and actual fee impact before any strategy modification.
+
+### Coinbase account fee check (December 31, 2026)
+
+The connected Coinbase U.S. futures fee read returned an Intro-tier `maker_fee_rate=0.00095` and `taker_fee_rate=0.001`, with `has_cost_plus_commission=true`. Thus the research simulator's default `fee_rate=0.001` is near the reported **taker-rate component** for the account at this moment, but **not** proof that the simulation includes all exchange, clearing, regulatory, spread, funding, or other fees. Fees can change; retrieve fresh contract/account fee details before assessing trade economics or sizing. These fee details came from the authorized Coinbase account connection, not from a historical contract-fee database.
