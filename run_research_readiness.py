@@ -8,6 +8,7 @@ from pathlib import Path
 
 from final_funding_journal import read_history, funding_summary
 from forward_paper_audit import audit_forward_paper
+from forward_trade_source_eras import audit_forward_trade_source_eras
 from paper_health import local_health
 from research_maturity import research_maturity
 from signal_gate_audit import summarize_signal_gates
@@ -19,12 +20,24 @@ def readiness_report(*, ledger: Path, journal: Path,
     gates=summarize_signal_gates(journal)
     funding=funding_summary(read_history(funding_journal))
     forward=audit_forward_paper(ledger)
+    source_eras=audit_forward_trade_source_eras(ledger,journal)
+    if source_eras["total_completed_paper_trades"]!=forward["closed_trades"]:
+        raise ValueError("Paper trade era attribution does not reconcile to forward fills")
+    gates={**gates,"current_source_closed_paper_trades":source_eras["current_source_closed_paper_trades"]}
     report=research_maturity(health,gates,funding)
     # Separate SQLite reads can observe advancing paper state if a monitor
     # runs concurrently; fail closed instead of claiming inconsistent evidence.
     snapshot_closed=((health.get("paper") or {}).get("hypothetical_account") or {}).get("closed_trades")
     if snapshot_closed is not None and snapshot_closed != forward["closed_trades"]:
         raise ValueError("Paper health and independent fill journal disagree; rerun when monitoring is stopped")
+    report["forward_trade_code_eras"]={
+        "status":source_eras["status"],
+        "current_source_closed_paper_trades":source_eras["current_source_closed_paper_trades"],
+        "historic_unknown_source_closed_paper_trades":source_eras["historic_unknown_source_closed_paper_trades"],
+        "completed_trades_by_source_sha256":source_eras.get("completed_trades_by_source_sha256",{}),
+        "trade_authorized":False,
+        "notice":"Only genuine paper fills linked to observed entry-source hashes count toward the current-model preliminary sample goal."
+    }
     report["genuine_forward_paper_evidence"]={
         "status":forward["status"],
         "closed_trades":forward["closed_trades"],
