@@ -55,6 +55,44 @@ class SignalGateAuditTests(unittest.TestCase):
         self.assertEqual(report["research_code_eras_observed"], 2)
         self.assertEqual(report["legacy_without_source_fingerprint"], 1)
 
+    def test_current_source_counts_do_not_mix_prior_research_versions(self):
+        from research_fingerprint import research_source_fingerprint
+        active=research_source_fingerprint()
+        different=("0"*64 if active!="0"*64 else "1"*64)
+        older=decision(1800)
+        older["research_source_sha256"]=different
+        current_first=decision(2700)
+        current_first["research_source_sha256"]=active
+        current_second=decision(3600)
+        current_second["research_source_sha256"]=active
+        self.write([older,current_first,current_second])
+        report=summarize_signal_gates(self.path)
+        self.assertEqual(report["total_observed_decisions"],3)
+        self.assertEqual(report["current_source_observed_decisions"],2)
+        self.assertEqual(report["latest_contiguous_current_source_decisions"],2)
+        self.assertEqual(report["research_code_eras_observed"],2)
+
+    def test_missing_current_source_interval_resets_streak_without_forging_entry(self):
+        from research_fingerprint import research_source_fingerprint
+        active=research_source_fingerprint()
+        rows=[decision(1800),decision(2700),decision(5400)]
+        for row in rows:
+            row["research_source_sha256"]=active
+        self.write(rows)
+        report=summarize_signal_gates(self.path)
+        self.assertEqual(report["current_source_observed_decisions"],3)
+        self.assertEqual(report["latest_contiguous_current_source_decisions"],1)
+
+    def test_legacy_at_end_interrupts_current_source_streak(self):
+        from research_fingerprint import research_source_fingerprint
+        first=decision(1800)
+        first["research_source_sha256"]=research_source_fingerprint()
+        self.write([first,decision(2700)])
+        report=summarize_signal_gates(self.path)
+        self.assertEqual(report["current_source_observed_decisions"],1)
+        self.assertEqual(report["latest_contiguous_current_source_decisions"],0)
+        self.assertEqual(report["legacy_without_source_fingerprint"],1)
+
     def test_invalid_source_fingerprint_rejected(self):
         item = decision(1800)
         item["research_source_sha256"] = "not-a-sha256"
