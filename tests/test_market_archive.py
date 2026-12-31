@@ -53,6 +53,10 @@ class MarketArchiveTests(unittest.TestCase):
         self.ingest(payload())
         # Next checkpoint overlaps old latest 2 15m bars and introduces one.
         later=payload(offset=900)
+        # A new 15m close does NOT advance a completed 1h, 4h or daily
+        # bar. Keep higher-timeframe source candles on their true UTC grids.
+        for tf in ("1h", "4h", "1d"):
+            later["timeframes"][tf]=payload()["timeframes"][tf]
         out=self.ingest(later)
         self.assertEqual(out["new_candles"]["15m"],1)
         self.assertEqual(out["timeframe_coverage"]["15m"]["saved_candles"],4)
