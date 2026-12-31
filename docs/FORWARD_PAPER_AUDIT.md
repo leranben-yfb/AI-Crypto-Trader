@@ -43,3 +43,13 @@ Never equate a paper-fill audit result with realized brokerage performance.
 The fingerprint is now captured **once when the shadow-journal module is first loaded into the running Python process**, not reread from the working tree on each scan. Otherwise a user pulling source updates while an old monitor continues executing previously imported functions would silently associate the old running model with the new on-disk code. Subsequent model updates only take effect after the monitor is deliberately restarted and the new code is loaded.
 
 This is a process-start source snapshot, not an independent proof that every loaded function corresponds to that source or that dependencies are identical. Code era comparisons remain a conservative research traceability tool, not a security attestation.
+
+## Current-model evidence isolation (December 31, 2026)
+
+Research maturity now refuses to pool old signal observations with observations produced by today's checked-out research-source revision. The signal audit preserves lifetime decisions and legacy unknown-source counts as before, and additionally reports `current_source_sha256`, `current_source_observed_decisions`, counts per current-source FLAT/WATCH action, and `latest_contiguous_current_source_decisions`.
+
+The **current source** means the strategy, indicator and risk-sizing files currently on disk. Each actual signal's source code hash was frozen when its monitor process loaded. Therefore a Git pull while an older monitor keeps running **does not make the previous version's observations count as current code**. This is conservative by design; new code-era evidence starts to accumulate after an intentional stop/pull/restart, not retroactively.
+
+The provisional 200 observed-decision readiness goal must be satisfied by **the current code era**, and the separate 8-consecutive-observation goal requires consecutive 15-minute actual decisions from that same era. Existing historic sample and missing gap statistics remain visible, but cannot falsely satisfy those gates. These remain **research sample-quality targets**, never sufficient proof of strategy edge or real-order permission. Existing 30 closed-trade and 24 finalized-funding-hour preliminary goals are not automatically attributed to a code era; do not treat those totals as per-version profitability evidence.
+
+No deployed entry decision logic, Coinbase SDK calls, persistent paper accounting or real trading permission changes in this milestone.
