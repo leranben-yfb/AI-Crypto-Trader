@@ -53,3 +53,13 @@ The **current source** means the strategy, indicator and risk-sizing files curre
 The provisional 200 observed-decision readiness goal must be satisfied by **the current code era**, and the separate 8-consecutive-observation goal requires consecutive 15-minute actual decisions from that same era. Existing historic sample and missing gap statistics remain visible, but cannot falsely satisfy those gates. These remain **research sample-quality targets**, never sufficient proof of strategy edge or real-order permission. Existing 30 closed-trade and 24 finalized-funding-hour preliminary goals are not automatically attributed to a code era; do not treat those totals as per-version profitability evidence.
 
 No deployed entry decision logic, Coinbase SDK calls, persistent paper accounting or real trading permission changes in this milestone.
+
+## Source-version-isolated closed paper trades
+
+The additional `forward_trade_source_eras.py` read-only auditor now follows the **actual persistent SQLite intent -> simulated ENTRY -> simulated EXIT lifecycle**, links the original intent candle to the genuinely saved shadow decision, validates LONG/SHORT alignment, and assigns the round-trip paper result to the entry's recorded model code SHA256. It cross-reconciles completed trades and their modeled net P&L against the independent forward-paper cash audit.
+
+If the signal source is missing, predates source-fingerprint logging, or belongs to a different model, the completed trade is identified as **UNKNOWN**, not retroactively assigned to today's strategy. Paper fills generated under a prior source fingerprint remain assigned to that prior revision. A missing or contradictory ENTRY/EXIT lifecycle fails closed rather than guessing what the bot traded.
+
+`run_research_readiness.py` now reports `forward_trade_code_eras`, and the preliminary threshold of 30 genuinely closed paper trades must also be met for the **current source code revision**, not just the lifetime combined ledger. The independent historical lifetime trade count remains visible. This does NOT provide genuine exchange trade verification, real funding accounting, liquidation safety, or proof of strategy profitability.
+
+The test suite includes source match, older version, unknown legacy/missing shadow decision, contradictory action, missing ledger, and no-real-order controls. No current runner must be restarted for remote GitHub tests, and none of the user-local SQLite files have been modified through GitHub.
