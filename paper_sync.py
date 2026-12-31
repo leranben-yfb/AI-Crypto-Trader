@@ -40,7 +40,23 @@ def synchronize_once(client, *, keyless_journal: Path = Path("runtime/shadow_dec
         # this outer lock protects against a second synchronized writer.
         # The existing standalone shadow monitor is not part of this group:
         # do not launch both on the same journal.
-        observation = record_snapshot(keyless_journal, market_snapshot(client))
+        snapshot = market_snapshot(client)
+        if snapshot.get("mode") == "READ_ONLY_RESEARCH" and snapshot.get("data_usable_for_research") is False:
+            # After a verified exchange closure or late venue publication,
+            # indicators can be unavailable. No synthetic FLAT signal is
+            # recorded. Still collect genuine completed candles and advance
+            # a strictly flat paper account when data permits.
+            data_reason = [
+                tf + ":" + str((state.get("quality") or {}).get("reason", "UNKNOWN"))
+                for tf, state in snapshot.get("timeframes", {}).items()
+                if not (state.get("quality") or {}).get("ok")
+            ]
+            observation = {"status": "DATA_UNUSABLE_NOT_RECORDED",
+                           "entry": {"bar_close_utc": None, "action": None,
+                                     "reasons": data_reason,
+                                     "observed_trends": None}}
+        else:
+            observation = record_snapshot(keyless_journal, snapshot)
         history = collect_history(client, as_of=now, days=lookback_days)
         save_history(history, history_path)
         with PaperLedger(ledger_path, starting_equity=paper_equity) as paper:
