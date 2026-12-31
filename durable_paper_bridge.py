@@ -67,11 +67,13 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
     verified_nontradable_skipped = 0
     for candle in newer:
         previous_processed=ledger.snapshot()["last_bar_start"]
+        # A closed-session bridge is one atomic SQLite transaction that also
+        # processes the FIRST REAL reopened candle, so it never commits a
+        # synthetic paper candle watermark even if the process crashes.
+        bridged=None
         if previous_processed is not None and candle.start>previous_processed+step:
-            # The ledger itself checks the whole missing range and strictly
-            # refuses to skip an existing/pending paper position.
-            result=ledger.skip_confirmed_venue_closure(next_bar_start=candle.start)
-            verified_nontradable_skipped+=result["nontradable_candles"]
+            bridged=ledger.advance_over_confirmed_venue_closure(candle)
+            verified_nontradable_skipped+=bridged["confirmed_nontradable_candles_skipped"]
         # At the bar open, only signals already OBSERVED are eligible.
         # Older journal entries not previously processed are never backfilled.
         while cursor < len(signals) and signals[cursor]["observed_ts"] <= candle.start:
@@ -114,7 +116,7 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
                 signal_id=f"{signal.get('model', 'unknown')}:{close}"
             )
             statistics["queued" if outcome["status"] == "QUEUED" else "duplicate"] += 1
-        outcome = ledger.advance(candle, seconds=step)
+        outcome = bridged if bridged is not None else ledger.advance(candle, seconds=step)
         if outcome["status"] == "PROCESSED":
             processed += 1
             fills.extend(outcome["events"])
