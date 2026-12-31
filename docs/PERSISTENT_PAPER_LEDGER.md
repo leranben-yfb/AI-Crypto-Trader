@@ -56,3 +56,16 @@ funding/margin/fees/liquidation rules, and does not have robust transaction
 reconciliation or long-horizon out-of-sample validation.
 
 Do **not** fund Coinbase or introduce trade-enabled keys for this stage.
+
+## Windows validation follow-up
+
+The owner ran the first full persistent-ledger suite: **105 tests, 104 passed and one assertion failed** in `test_account_survives_restart`. The account returned `10000.00` and the test expected literal text `10000`; the amounts are numerically equal. The test has been changed to compare `Decimal` values rather than display formatting, preserving the underlying ledger behavior. During review we also tightened duplicate `signal_id` handling: replay of an identical request remains idempotent, but reusing the same ID with altered side, quantity, stop, target, candle close, or observation timestamp now fails closed.
+
+One additional regression test was added. **106 tests are now expected**, pending the owner's Windows validation. The previous failure did not demonstrate lost cash, but complete test success is still required before treating the persistence layer as verified.
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+No Coinbase API requests or trading permissions are required for these tests.
