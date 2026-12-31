@@ -61,8 +61,8 @@ def format_operator_status(data: dict) -> str:
         f"Actual observed finalized funding hours: {data['actual_observed_final_funding_hours']}",
         f"Completed simulated forward trades: {data['genuine_closed_forward_paper_trades']}",
         f"Current-code completed simulated trades: {data['current_code_closed_forward_paper_trades']}",
-        f"Simulated realized closed-trade net P&L (USD): {data['modeled_closed_trade_net_pnl_usd'] or 'UNKNOWN'}",
-        f"Simulated win rate: {data['paper_win_rate_pct'] or 'UNKNOWN'}",
+        f"Simulated realized closed-trade net P&L (USD): {data['modeled_closed_trade_net_pnl_usd'] if data['modeled_closed_trade_net_pnl_usd'] is not None else 'UNKNOWN'}",
+        f"Simulated win rate: {data['paper_win_rate_pct'] if data['paper_win_rate_pct'] is not None else 'UNKNOWN'}",
         "Real orders: DISABLED. All values are read-only research.",
     ]
     if data["unmet_research_targets"]:
