@@ -15,7 +15,7 @@ def main():
                         help="Local read-only CDP key JSON; needed only when collecting history")
     parser.add_argument("--history-file", type=Path,
                         help="Run offline using previously collected local JSON file")
-    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--days", type=int, default=5)
     parser.add_argument("--equity", default="10000", help="Hypothetical paper starting equity USD")
     parser.add_argument("--output", type=Path, default=Path("runtime/backtest_result.json"))
     args = parser.parse_args()
