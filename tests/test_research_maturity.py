@@ -100,6 +100,24 @@ class ResearchMaturityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"reconcile"):
             research_maturity(h,g,f)
 
+    def test_tampered_current_source_evidence_cannot_inflate_research_targets(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        g["current_source_observed_decisions"]=251
+        with self.assertRaisesRegex(ValueError,"reconcile"):
+            research_maturity(h,g,f)
+
+    def test_current_source_actions_must_reconcile_to_source_count(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        g["current_source_observed_actions"]["FLAT"]=249
+        with self.assertRaisesRegex(ValueError,"reconcile"):
+            research_maturity(h,g,f)
+
+    def test_current_source_streak_cannot_exceed_source_total(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        g["latest_contiguous_current_source_decisions"]=251
+        with self.assertRaisesRegex(ValueError,"reconcile"):
+            research_maturity(h,g,f)
+
     def test_invalid_thresholds_fail(self):
         for value in (0,-1,True):
             with self.subTest(value=value),self.assertRaises(ValueError):
