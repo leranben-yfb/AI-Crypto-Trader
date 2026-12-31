@@ -108,6 +108,10 @@ class DurablePaperTests(unittest.TestCase):
             self.assertEqual(result["events"][0]["reason"], "STOP")
             self.assertFalse(paper.snapshot()["simulator"]["has_position"])
             self.assertEqual(Decimal(paper.snapshot()["simulator"]["realized_pnl_usd"]), Decimal("-0.10"))
+            self.assertEqual(paper.snapshot()["simulator"]["closed_trades"], 1)
+        with PaperLedger(self.path, fee_rate="0", slippage_bps="0") as paper:
+            self.assertEqual(paper.snapshot()["simulator"]["closed_trades"], 1)
+            self.assertEqual(Decimal(paper.snapshot()["simulator"]["realized_pnl_usd"]), Decimal("-0.10"))
 
 
 if __name__ == "__main__":
