@@ -69,3 +69,31 @@ git pull origin feature/coinbase-readonly-foundation
 ```
 
 No Coinbase API requests or trading permissions are required for these tests.
+
+## Owner validation and first offline integration — December 31
+
+The owner re-ran the tests after correcting Decimal formatting and duplicate-ID checks: **106/106 passed on Windows**.
+
+Next, `durable_paper_bridge.py` has been committed to join the **saved** observation journal, **saved** completed 15-minute Coinbase futures candles and the SQLite paper account. It does *not* make a network request or submit any order. At each candle opening, it considers only signals observed by that time, skips FLAT / unverifiable legacy entries, uses the research sizing limits for proposed whole-contract paper entries, and processes that candle through the durable ledger. Pending entries, fills, cash and watermark survive process restarts. Replaying the identical source history is idempotent, while a gap after the stored watermark blocks further progression.
+
+A narrow correction to the paper ledger now permits a genuine signal whose closed-bar timestamp was already processed, **provided its earliest potential fill bar has NOT already been processed**. This fixes the interface between as-observed signals and closed-bar replay without authorizing retroactive fills.
+
+`run_persistent_paper.py` accepts the existing local files only. First run from the repo directory:
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_persistent_paper.py --history-file runtime/shadow_recent_history.json --equity 10000
+```
+
+Run the paper replay command twice with identical history: the second invocation should report **zero newly processed candles** and should not create duplicate fills. With the current two `FLAT` observations, the correct simulated result remains **zero trades**. This command creates `runtime/paper_account.sqlite` and `runtime/persistent_paper_report.json`. Those local files must not be committed. Preserve the SQLite file across restarts; deleting it destroys the paper-account state.
+
+For **fresh data** collected by the separate read-only path (no order methods), first run:
+
+```powershell
+.\.venv\Scripts\python.exe run_shadow_paper.py --key-file "C:\Users\leran\Desktop\CBONE\cdp_api_key.json" --days 2
+```
+
+Then repeat the local paper ledger command above. Do not backfill missing live observations into imagined WATCH trades. If source candles jump ahead of the persisted watermark, the bridge **fails closed** rather than pretending uninterrupted simulated execution.
+
+**Six new integration tests**, in `tests/test_durable_paper_bridge.py`, bring the expected total to **112**. GitHub Actions' Python unit-test workflow reported **success** for commit `ed8b3b0` containing the new integration; **Windows validation remains pending**. This is a replay prototype, *not* an autonomous continuous paper-trading service, and not a real Coinbase trading bot. No funds or trade-enabled API keys are required.
