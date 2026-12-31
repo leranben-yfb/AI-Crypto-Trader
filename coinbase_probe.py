@@ -41,9 +41,10 @@ def private_probe(client):
     # These operations are GET-only. This does NOT verify order-entry permission.
     account = normalize(client.get_futures_balance_summary())
     positions = normalize(client.list_futures_positions())
+    # Coinbase FUTURE products do not accept futures_underlying_type="CRYPTO".
+    # Retrieve the catalog and select BTC contracts locally instead.
     response = normalize(client.get_products(
-        product_type="FUTURE", futures_underlying_type="CRYPTO",
-        get_tradability_status=True, limit=100
+        product_type="FUTURE", get_tradability_status=True, limit=100
     ))
     products = response.get("products") or []
     btc = [safe_product(p) for p in products
