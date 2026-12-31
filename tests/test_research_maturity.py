@@ -16,6 +16,7 @@ def fixtures(n=5,trades=0,funding_hours=1):
            "total_observed_decisions":n,
            "current_source_sha256":"a"*64,
            "current_source_observed_decisions":n,
+           "current_source_closed_paper_trades":trades,
            "latest_contiguous_current_source_decisions":8,
            "current_source_observed_actions":{"FLAT":n,"WATCH_LONG":0,"WATCH_SHORT":0},
            "research_code_eras_observed":1,
@@ -97,6 +98,21 @@ class ResearchMaturityTests(unittest.TestCase):
     def test_malformed_action_count_fails(self):
         h,g,f=fixtures()
         g["actions"]["WATCH_LONG"]=1
+        with self.assertRaisesRegex(ValueError,"reconcile"):
+            research_maturity(h,g,f)
+
+    def test_legacy_trades_cannot_satisfy_current_model_trade_sample(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        g["current_source_closed_paper_trades"]=0
+        out=research_maturity(h,g,f)
+        self.assertIn("enough_current_source_closed_paper_trades",
+                      out["unmet_research_targets"])
+        self.assertEqual(out["status"],"INSUFFICIENT_FORWARD_EVIDENCE")
+        self.assertFalse(out["trade_authorized"])
+
+    def test_current_source_trades_cannot_exceed_all_completed_trades(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        g["current_source_closed_paper_trades"]=32
         with self.assertRaisesRegex(ValueError,"reconcile"):
             research_maturity(h,g,f)
 
