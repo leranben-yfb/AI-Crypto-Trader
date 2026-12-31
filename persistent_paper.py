@@ -159,8 +159,17 @@ class PaperLedger:
                 "SELECT payload FROM events WHERE kind='INTENT' AND json_extract(payload,'$.id')=?",
                 (signal_id,)).fetchone()
             if existing is not None:
-                if json.loads(existing[0])["id"] != signal_id:
-                    raise ValueError("Inconsistent signal ID")
+                prior = json.loads(existing[0])
+                same_request = (
+                    prior.get("signal_close") == signal_close
+                    and prior.get("observed_ts") == observed_ts
+                    and prior.get("side") == order.side
+                    and prior.get("contracts") == order.contracts
+                    and prior.get("stop") == str(order.stop)
+                    and prior.get("target") == str(order.target)
+                )
+                if not same_request:
+                    raise ValueError("Conflicting details for duplicate signal ID")
                 self.db.execute("COMMIT")
                 return {"status": "ALREADY_QUEUED"}
             if sim.last_bar_start is not None and signal_close <= sim.last_bar_start:
@@ -172,7 +181,9 @@ class PaperLedger:
                 first_eligible = signal_close + 900
             detail = {"id": signal_id, "signal_close": signal_close,
                       "observed_ts": observed_ts,
-                      "eligible_bar_start": first_eligible}
+                      "eligible_bar_start": first_eligible,
+                      "side": order.side, "contracts": order.contracts,
+                      "stop": str(order.stop), "target": str(order.target)}
             self._save(sim, first_eligible, [("INTENT", signal_close, detail)])
             self.db.execute("COMMIT")
             return {"status": "QUEUED", "eligible_bar_start": first_eligible}
