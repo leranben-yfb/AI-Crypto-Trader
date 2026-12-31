@@ -49,7 +49,20 @@ def private_probe(client):
     products = response.get("products") or []
     btc = [safe_product(p) for p in products
            if "BTC" in str(p.get("product_id", "")).upper()
-           or "BITCOIN" in str(p.get("display_name", "")).upper()]
+           or "BITCOIN" in str(p.get("display_name", "")).upper()
+           or str((p.get("future_product_details") or {}).get("contract_code", "")).upper()
+              in {"BIT", "BIP"}]
+    # The list endpoint may return no CFM contracts for a view-only account.
+    # Inspect one known CDE BTC product directly to separate list filtering
+    # from individual product visibility; no order endpoints are used.
+    specific_contract = "BIP-20DEC30-CDE"
+    try:
+        single = normalize(client.get_product(specific_contract))
+        product = single.get("product", single)
+        specific = {"status": "OK", "product": safe_product(product)}
+    except Exception as exc:
+        # Avoid raw API errors, which may contain request/account details.
+        specific = {"status": "UNAVAILABLE", "error_type": type(exc).__name__}
     # Summarize rather than print balances, private positions or account IDs.
     return {
         "cfm_balance_endpoint": "OK",
@@ -57,7 +70,9 @@ def private_probe(client):
         "cfm_positions_endpoint": "OK",
         "open_position_count": len(positions.get("positions") or []),
         "futures_catalog_endpoint": "OK",
+        "futures_catalog_total_returned": len(products),
         "btc_futures_candidates": btc,
+        "known_btc_perp_lookup": specific,
         "note": "Read-only success is NOT proof of account eligibility for a specific product, order permission, or safe live execution."
     }
 
