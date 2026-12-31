@@ -64,13 +64,25 @@ def read_history(path: Path) -> dict:
     if not isinstance(rows, list):
         raise ValueError("Missing funding observations")
     prev = None
-    for row in rows:
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError("Invalid funding observation row")
         timestamp = utc(row["funding_time_utc"])
-        utc(row["first_observed_utc"])
+        observed = utc(row["first_observed_utc"])
+        if timestamp.minute or timestamp.second or timestamp.microsecond or observed < timestamp:
+            raise ValueError("Invalid finalized funding observation timestamp")
         if prev is not None and timestamp <= prev:
             raise ValueError("Funding observations not unique and ordered")
+        expected_gap = 0 if prev is None else int((timestamp - prev).total_seconds()) // 3600 - 1
+        if row.get("missing_hourly_intervals_since_previous", 0) != expected_gap:
+            raise ValueError("Invalid funding observation gap count")
+        try:
+            rate = Decimal(str(row["final_rate_fraction"]))
+        except (ValueError, TypeError, InvalidOperation) as error:
+            raise ValueError("Invalid saved final funding rate") from error
+        if not rate.is_finite() or abs(rate) > Decimal("0.05"):
+            raise ValueError("Invalid saved final funding rate")
         prev = timestamp
-        Decimal(str(row["final_rate_fraction"]))
     return result
 
 
