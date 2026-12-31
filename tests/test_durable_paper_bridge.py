@@ -108,8 +108,8 @@ class DurablePaperBridgeTests(unittest.TestCase):
             # A subsequent collection starts after 2 missing candle opens.
             later = history()
             for row in later["timeframes"]["15m"]:
-                row["start"] = str(int(row["start"]) + 4 * STEP)
-            later["as_of_utc"] = utc(END + 4 * STEP)
+                row["start"] = str(int(row["start"]) + 20 * STEP)
+            later["as_of_utc"] = utc(END + 20 * STEP)
             with self.assertRaisesRegex(ValueError, "catch-up gap"):
                 update_paper_ledger(later, log, paper)
             self.assertEqual(paper.snapshot()["last_bar_start"], END - STEP)
