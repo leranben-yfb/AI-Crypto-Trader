@@ -42,17 +42,17 @@ class VenueMaintenanceTests(unittest.TestCase):
             with PaperLedger(path) as paper:
                 paper.advance(bar(START))
                 before=paper.snapshot()["simulator"]
-                skipped=paper.skip_confirmed_venue_closure(next_bar_start=REOPEN)
-                self.assertEqual(skipped["nontradable_candles"],4)
+                skipped=paper.advance_over_confirmed_venue_closure(bar(REOPEN))
+                self.assertEqual(skipped["confirmed_nontradable_candles_skipped"],4)
                 after=paper.snapshot()["simulator"]
                 self.assertEqual(after["cash_usd"],before["cash_usd"])
                 self.assertEqual(after["equity_usd"],before["equity_usd"])
                 self.assertFalse(after["has_position"])
                 self.assertEqual(len(paper.events()),1)
                 self.assertEqual(paper.events()[0]["kind"],"VENUE_CLOSED")
-                processed=paper.advance(bar(REOPEN))
-                self.assertEqual(processed["status"],"PROCESSED")
-                self.assertEqual(processed["events"],[])
+                self.assertEqual(paper.snapshot()["last_bar_start"],REOPEN)
+                self.assertEqual(skipped["status"],"PROCESSED")
+                self.assertEqual(skipped["events"],[])
 
     def test_pending_exposure_blocks_closure_skip_without_mutation(self):
         from paper_simulator import PaperOrder
@@ -64,7 +64,7 @@ class VenueMaintenanceTests(unittest.TestCase):
                     signal_close=START+900,observed_ts=START+901,signal_id="maintenance-test")
                 old=paper.snapshot()
                 with self.assertRaisesRegex(ValueError,"Exposure exists"):
-                    paper.skip_confirmed_venue_closure(next_bar_start=REOPEN)
+                    paper.advance_over_confirmed_venue_closure(bar(REOPEN))
                 self.assertEqual(paper.snapshot(),old)
                 self.assertEqual([e["kind"] for e in paper.events()],["INTENT"])
 
@@ -73,7 +73,7 @@ class VenueMaintenanceTests(unittest.TestCase):
             with PaperLedger(Path(tmp)/"paper.sqlite") as paper:
                 paper.advance(bar(START))
                 with self.assertRaises(ValueError):
-                    paper.skip_confirmed_venue_closure(next_bar_start=REOPEN+900)
+                    paper.advance_over_confirmed_venue_closure(bar(REOPEN+900))
                 self.assertEqual(paper.snapshot()["last_bar_start"],START)
 
     def test_combined_monitor_maintains_heartbeat_without_network_at_maintenance(self):
