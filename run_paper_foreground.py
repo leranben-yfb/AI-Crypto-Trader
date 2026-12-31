@@ -6,6 +6,7 @@ cycle stops the process instead of repeatedly attempting to resume corrupted
 or incomplete paper state. No Windows Service or scheduler is installed.
 """
 from __future__ import annotations
+from read_only_btc_client import read_only_btc
 
 import argparse
 import json
@@ -27,6 +28,7 @@ def run_paper_foreground(client, *, interval_seconds: int = 60,
         raise ValueError("Interval must be 30 to 900 seconds")
     if max_cycles is not None and (not isinstance(max_cycles, int) or max_cycles < 1):
         raise ValueError("max_cycles must be a positive integer")
+    client = read_only_btc(client)
     kwargs = sync_kwargs or {}
     results = []
     count = 0
