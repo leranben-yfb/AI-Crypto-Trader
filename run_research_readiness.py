@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from final_funding_journal import read_history, funding_summary
+from forward_paper_audit import audit_forward_paper
 from paper_health import local_health
 from research_maturity import research_maturity
 from signal_gate_audit import summarize_signal_gates
@@ -17,7 +18,23 @@ def readiness_report(*, ledger: Path, journal: Path,
     health=local_health(ledger,journal,heartbeat_path=heartbeat)
     gates=summarize_signal_gates(journal)
     funding=funding_summary(read_history(funding_journal))
-    return research_maturity(health,gates,funding)
+    forward=audit_forward_paper(ledger)
+    report=research_maturity(health,gates,funding)
+    # Separate SQLite reads can observe advancing paper state if a monitor
+    # runs concurrently; fail closed instead of claiming inconsistent evidence.
+    snapshot_closed=((health.get("paper") or {}).get("hypothetical_account") or {}).get("closed_trades")
+    if snapshot_closed is not None and snapshot_closed != forward["closed_trades"]:
+        raise ValueError("Paper health and independent fill journal disagree; rerun when monitoring is stopped")
+    report["genuine_forward_paper_evidence"]={
+        "status":forward["status"],
+        "closed_trades":forward["closed_trades"],
+        "closed_trade_net_pnl_usd":forward.get("closed_trade_net_pnl_usd"),
+        "win_rate_pct":forward.get("win_rate_pct"),
+        "win_rate_wilson_95pct":forward.get("win_rate_wilson_95pct"),
+        "trade_authorized":False,
+        "warning":"Local hypothetical fills only; no actual Coinbase execution, financing or liquidation. Never establishes a profitable trading edge."
+    }
+    return report
 
 
 def main():
