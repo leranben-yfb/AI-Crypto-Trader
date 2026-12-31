@@ -34,6 +34,18 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
         raise ValueError("Invalid sample sizes")
     if sum(actions.get(a,0) for a in ("FLAT","WATCH_LONG","WATCH_SHORT"))!=observed:
         raise ValueError("Observed actions and total do not reconcile")
+    # A malformed research audit must never manufacture a current-model
+    # sampling milestone, even if the aggregate counts look convincing.
+    current_actions=gates.get("current_source_observed_actions")
+    if current_source_observed>observed or current_source_streak>current_source_observed:
+        raise ValueError("Current source observation totals do not reconcile")
+    if current_actions is not None:
+        if not isinstance(current_actions,dict) or any(
+                type(current_actions.get(action)) is not int or current_actions[action]<0
+                for action in ("FLAT","WATCH_LONG","WATCH_SHORT")):
+            raise ValueError("Invalid current source action counts")
+        if sum(current_actions[action] for action in ("FLAT","WATCH_LONG","WATCH_SHORT"))!=current_source_observed:
+            raise ValueError("Current source actions do not reconcile")
     if health.get("monitor_heartbeat") is None:
         heartbeat="NOT_INSPECTED"
     else:
