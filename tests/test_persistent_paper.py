@@ -38,7 +38,7 @@ class DurablePaperTests(unittest.TestCase):
             # Target must be reachable within the bar (110).
             self.assertEqual(len([e for e in paper.events() if e["kind"] == "ENTRY"]), 1)
         with PaperLedger(self.path, fee_rate="0", slippage_bps="0") as paper:
-            self.assertEqual(paper.snapshot()["simulator"]["cash_usd"], "10000")
+            self.assertEqual(Decimal(paper.snapshot()["simulator"]["cash_usd"]), Decimal("10000"))
             self.assertEqual(paper.snapshot()["last_bar_start"], 2700)
 
     def test_duplicate_bar_is_idempotent(self):
