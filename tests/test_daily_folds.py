@@ -41,7 +41,8 @@ class DailyFoldTests(unittest.TestCase):
         earlier = daily_folds(dataset)["windows"][0]
         altered = copy.deepcopy(dataset)
         # Mutate the final 15m bar, after first fold's cutoff.
-        altered["timeframes"]["15m"][-1]["close"] = "50009"
+        last = altered["timeframes"]["15m"][-1]
+        last["close"] = str(int(last["open"]) + 2)
         updated = daily_folds(altered)["windows"][0]
         self.assertEqual(earlier, updated)
 
