@@ -7,7 +7,7 @@ NEVER turn into fake market observations or trading permissions.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from venue_calendar import CONFIRMED_CLOSED_UTC,is_confirmed_closed_candle_start
+from venue_calendar import CONFIRMED_CLOSED_UTC
 
 PERIOD=900
 
@@ -40,11 +40,14 @@ def candle_schedule(last_processed_close: int | None, *,
             raise ValueError("Last close must align with 15m candle")
         if last_processed_close > latest_expected:
             raise ValueError("Paper watermark is ahead of the UTC candle boundary")
-        behind=sum(
-            1 for ending in range(last_processed_close+PERIOD,
-                                  latest_expected+1,PERIOD)
-            if not is_confirmed_closed_candle_start(ending-PERIOD)
-        )
+        behind=(latest_expected-last_processed_close)//PERIOD
+        # Subtract only the exact, officially nontradable completed slots.
+        # Constant bounded work regardless of how old a paper watermark is.
+        for start,end in CONFIRMED_CLOSED_UTC:
+            for bar_start in range(int(start.timestamp()),
+                                   int(end.timestamp()),PERIOD):
+                if last_processed_close < bar_start+PERIOD <= latest_expected:
+                    behind-=1
         status=("CANDLE_BEHIND" if behind > 0 and
                 not (behind == 1 and seconds_after_boundary <= grace_seconds) else
                 "CLOSE_WITHIN_GRACE" if behind == 1 else
