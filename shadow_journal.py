@@ -79,6 +79,12 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
         "action": decision["action"],
         "reasons": decision["reasons"],
         "research_only": True,
+        # Diagnostic only: preserve the exact observed trend state that led
+        # to FLAT/WATCH. This does not affect the existing trading decision.
+        "observed_trends": {
+            tf: (snapshot["timeframes"].get(tf, {}).get("metrics") or {}).get("trend")
+            for tf in ("15m", "1h", "4h", "1d")
+        },
         "hypothetical_setup": {
             key: decision[key] for key in (
                 "reference_price", "hypothetical_stop", "hypothetical_target",
