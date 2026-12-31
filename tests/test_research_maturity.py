@@ -71,6 +71,7 @@ class ResearchMaturityTests(unittest.TestCase):
     def test_historic_high_sample_cannot_substitute_for_current_code_evidence(self):
         h,g,f=fixtures(n=250,trades=31,funding_hours=25)
         g["current_source_observed_decisions"]=3
+        g["current_source_observed_actions"]={"FLAT":3,"WATCH_LONG":0,"WATCH_SHORT":0}
         g["latest_contiguous_current_source_decisions"]=3
         result=research_maturity(h,g,f)
         self.assertEqual(result["status"],"INSUFFICIENT_FORWARD_EVIDENCE")
