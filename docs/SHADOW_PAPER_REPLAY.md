@@ -34,3 +34,33 @@ To study it later with no Coinbase request:
 ## Remaining blockers
 
 This is **not** an autonomous paper trader yet, nor a strategy with proven positive expectancy. It lacks a persistent per-account paper position ledger, full signal/candle replay across process interruptions, true contract session/funding and margin/liquidation logic, historical macro vintages, wider out-of-sample research, and an exchange-order boundary. The account stays unfunded; read-only credentials must remain outside the public repo.
+
+## December 31 verification and shadow-observation operations
+
+The owner confirmed **89/89 unit tests passed** on Windows. The `run_shadow_paper.py` read-only replay completed successfully with **479 historical candles**, **zero observed signals carrying verified observation timestamps**, one skipped legacy `FLAT` observation, no paper trades, and unchanged hypothetical $10,000 balance. This is the correct response for the journal currently available and shows no executable strategy edge.
+
+### Next stage: collect genuine forward observations
+
+Do **not** manufacture a historical WATCH_LONG/SHORT to test profitability. Instead, keep the local read-only foreground scanner running for a deliberate observation period, with the PC awake and network connected:
+
+```powershell
+git pull origin feature/coinbase-readonly-foundation
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe run_shadow_service.py --key-file "C:\Users\leran\Desktop\CBONE\cdp_api_key.json" --interval-seconds 60
+```
+
+Use `Ctrl+C` to stop. This command only records the outcomes of the existing signal classifier (FLAT, WATCH_LONG, WATCH_SHORT) after completed 15-minute candles. It **does not** manage paper positions or place Coinbase orders. It needs your PC to remain running, and is not a background service managed by ChatGPT.
+
+In another PowerShell window, inspect the local research log **without accessing Coinbase**:
+
+```powershell
+.\.venv\Scripts\python.exe run_shadow_status.py
+```
+
+The updated journal now records `observation_lag_seconds`, `observation_timely_for_same_interval`, and `missed_closed_candles_since_previous`. Gaps mean observations were not made, **not** that the signal was necessarily FLAT. After several fresh observations, rerun:
+
+```powershell
+.\.venv\Scripts\python.exe run_shadow_paper.py --key-file "C:\Users\leran\Desktop\CBONE\cdp_api_key.json" --days 2 --equity 10000
+```
+
+This processes only legitimately captured signals and the compatible subsequent market bars; it must never invent fills at timestamps earlier than the actual observation. A zero-trade report remains acceptable. The newly added status and gap tests bring the expected suite from 89 to **95 tests**, not yet run on the owner's PC. The prototype remains *read-only and experimental*.
