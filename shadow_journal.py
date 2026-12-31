@@ -16,6 +16,10 @@ from research_signals import evaluate
 from research_fingerprint import research_source_fingerprint
 
 SCHEMA = 1
+# Capture once when the monitor imports its research code. Reading the
+# working-tree files on every scan would falsely attribute NEW source to an
+# already running process after a user pulled GitHub updates.
+ACTIVE_RESEARCH_SOURCE_SHA256 = research_source_fingerprint()
 
 
 @contextmanager
@@ -83,7 +87,7 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
         "observed_utc": observed.isoformat(),
         "observation_lag_seconds": round((observed - dt).total_seconds(), 3),
         "model": decision["model"],
-        "research_source_sha256": research_source_fingerprint(),
+        "research_source_sha256": ACTIVE_RESEARCH_SOURCE_SHA256,
         "action": decision["action"],
         "reasons": decision["reasons"],
         "research_only": True,
