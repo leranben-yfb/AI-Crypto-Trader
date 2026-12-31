@@ -37,3 +37,9 @@ The source-code changes are on the feature branch, and the running Windows foreg
 No Coinbase account funding, live keys or exchange order methods are necessary for this milestone. The existing account-level futures margin guard last returned BLOCKED_INSUFFICIENT_OR_UNKNOWN. Simulated bar fills still omit actual financing, venue risk-tier rules, true protective orders and execution latency.
 
 Never equate a paper-fill audit result with realized brokerage performance.
+
+## Research-source fingerprint process-lifetime safeguard
+
+The fingerprint is now captured **once when the shadow-journal module is first loaded into the running Python process**, not reread from the working tree on each scan. Otherwise a user pulling source updates while an old monitor continues executing previously imported functions would silently associate the old running model with the new on-disk code. Subsequent model updates only take effect after the monitor is deliberately restarted and the new code is loaded.
+
+This is a process-start source snapshot, not an independent proof that every loaded function corresponds to that source or that dependencies are identical. Code era comparisons remain a conservative research traceability tool, not a security attestation.
