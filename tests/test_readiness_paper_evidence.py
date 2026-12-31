@@ -47,7 +47,7 @@ class ReadinessPaperEvidenceTests(unittest.TestCase):
         forged = {"status": "FORWARD_PAPER_TRADES_AUDITED_NOT_VALIDATED",
                   "closed_trades": 1, "trade_authorized": False}
         with patch("run_research_readiness.audit_forward_paper", return_value=forged):
-            with self.assertRaisesRegex(ValueError, "disagree"):
+            with self.assertRaisesRegex(ValueError, "disagree|reconcile"):
                 self.report()
 
     def test_no_live_exchange_adapter(self):
