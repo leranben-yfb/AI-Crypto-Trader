@@ -73,6 +73,10 @@ class HistoryBacktestTests(unittest.TestCase):
         self.assertEqual(sum(result["decisions"].values()), 96)
         self.assertIn("simulator", result)
         self.assertIn("journal", result)
+        self.assertIn("performance", result)
+        self.assertIn("trades", result)
+        self.assertEqual(result["performance"]["realized_cash_change_usd"],
+                         result["simulator"]["realized_pnl_usd"])
 
     def test_backtest_refuses_execution_candle_gap(self):
         payload = fake_history()
