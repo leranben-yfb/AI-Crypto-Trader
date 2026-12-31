@@ -18,6 +18,8 @@ from pathlib import Path
 
 from paper_heartbeat import write_heartbeat
 from paper_sync import synchronize_once
+from historical_data import load_history
+from market_archive import ingest_market_checkpoint
 from run_final_funding_once import collect_latest
 from shadow_journal import exclusive_lock
 
@@ -30,6 +32,7 @@ def run_research_session(client, *, interval_seconds: int = 300,
                          equity: str = "10000",
                          heartbeat_path: Path = HEARTBEAT,
                          funding_path: Path = FUNDING,
+                         archive_path: Path | None = None,
                          sleep=time.sleep, emit=print) -> list[dict]:
     """Hold both existing monitor ownership locks throughout EVERY cycle."""
     if type(interval_seconds) is not int or not 60 <= interval_seconds <= 900:
@@ -55,6 +58,13 @@ def run_research_session(client, *, interval_seconds: int = 300,
                 # SQLite state or shadow observation.
                 paper = synchronize_once(client, paper_equity=equity, lookback_days=days)
                 funding = collect_latest(client, funding_path)
+                archive = None
+                if archive_path is not None:
+                    # Historical market archive is separate from paper/funding
+                    # transactions. Failure halts without rolling either back.
+                    archive = ingest_market_checkpoint(
+                        load_history(Path(paper["market_history_checkpoint"])),
+                        archive_path=archive_path)
                 count += 1
                 line = {
                     "mode": "READ_ONLY_COMBINED_RESEARCH_SESSION",
@@ -73,6 +83,10 @@ def run_research_session(client, *, interval_seconds: int = 300,
                     "unique_observed_final_hours": funding["history"]["observed_final_hours"],
                     "unknown_funding_hours_between_records": funding["history"]["unobserved_hourly_intervals_between_records"],
                 }
+                if archive is not None:
+                    line["new_archived_15m_candles"] = archive["new_candles"]["15m"]
+                    line["archive_total_15m_candles"] = archive["timeframe_coverage"]["15m"]["saved_candles"]
+                    line["archive_missing_15m_candles"] = archive["historical_missing_15m_candles_between_saved_records"]
                 write_heartbeat(heartbeat_path, state="RUNNING", cycles=count)
                 emit(json.dumps(line, sort_keys=True), flush=True)
                 results.append(line)
@@ -96,6 +110,7 @@ def main() -> int:
     p.add_argument("--max-cycles", type=int, default=None)
     p.add_argument("--days", type=int, default=2)
     p.add_argument("--equity", default="10000")
+    p.add_argument("--archive", type=Path, default=Path("runtime/btc_market_archive.sqlite"))
     args = p.parse_args()
     if not args.key_file.is_file():
         p.error("Read-only credential JSON not found")
@@ -105,7 +120,7 @@ def main() -> int:
         print("ELMS read-only combined research session started; Ctrl+C to stop.", flush=True)
         run_research_session(client, interval_seconds=args.interval_seconds,
                              max_cycles=args.max_cycles, days=args.days,
-                             equity=args.equity)
+                             equity=args.equity, archive_path=args.archive)
         print("ELMS research session stopped normally. No Coinbase orders sent.", flush=True)
         return 0
     except KeyboardInterrupt:
