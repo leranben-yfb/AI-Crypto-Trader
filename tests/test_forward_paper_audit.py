@@ -103,23 +103,25 @@ class ForwardPaperAuditTests(unittest.TestCase):
             state = json.loads(row[0])
             state["cash"] = "999999"
             conn.execute("UPDATE account SET state=? WHERE id=1", (json.dumps(state),))
+            conn.commit()
         with self.assertRaisesRegex(ValueError, "reconcile"):
             audit_forward_paper(self.path)
 
     def test_deleted_exit_event_cannot_hide_closed_trades(self):
         self.open_position(close=True)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn:
             conn.execute("DELETE FROM events WHERE kind='EXIT'")
+            conn.commit()
         with self.assertRaisesRegex(ValueError, "does not match"):
             audit_forward_paper(self.path)
 
     def test_ledger_state_unchanged_by_auditor(self):
         self.open_position(close=True)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn:
             original = conn.execute("SELECT state FROM account WHERE id=1").fetchone()[0]
             count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
         audit_forward_paper(self.path)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn:
             self.assertEqual(conn.execute("SELECT state FROM account WHERE id=1").fetchone()[0], original)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0], count)
 
