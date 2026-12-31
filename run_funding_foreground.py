@@ -6,6 +6,7 @@ deduplicates source hours and reports missed hours as UNKNOWN. Errors halt
 the process rather than hiding an interruption.
 """
 from __future__ import annotations
+from read_only_btc_client import read_only_btc
 
 import argparse
 import json
@@ -25,6 +26,7 @@ def run_funding_foreground(client, *, journal: Path = Path("runtime/btc_final_fu
         raise ValueError("Funding polling must be every 60-3600 seconds")
     if max_cycles is not None and (type(max_cycles) is not int or max_cycles < 1):
         raise ValueError("max_cycles must be a positive integer")
+    client = read_only_btc(client)
     journal = Path(journal)
     output = []
     # A separate long-lived runner lock does not collide with the journal's
