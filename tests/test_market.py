@@ -3,7 +3,8 @@ from decimal import Decimal
 from unittest.mock import Mock
 
 from crypto_market import (Bar, aggregate_four_hour, fetch_candles, normalize_bars,
-                           metrics, quality, market_snapshot)
+                           metrics, quality, market_snapshot, missing_intervals,
+                           latest_contiguous_bars)
 from crypto_risk import size_contracts
 
 NOW = 200 * 86400
@@ -37,6 +38,21 @@ class MarketTests(unittest.TestCase):
     def test_gap_fails_closed(self):
         bars = normalize_bars({"candles": [row(0), row(1800)]}, 900, now=2700)
         self.assertEqual(quality(bars, 900, now=2700, min_count=2)['reason'], 'missing_intervals')
+
+    def test_gap_identifies_exact_utc_start(self):
+        bars = normalize_bars({"candles": [row(0), row(1800)]}, 900, now=2700)
+        info = quality(bars, 900, now=2700, min_count=2)
+        self.assertEqual(info["missing_intervals_utc"][0]["first_missing_start_utc"],
+                         "1970-01-01T00:15:00+00:00")
+        self.assertEqual(info["latest_contiguous_count"], 1)
+
+    def test_technical_history_cannot_bridge_gap(self):
+        bars = normalize_bars({"candles": [row(k*3600) for k in list(range(60)) + [61,62,63]]},
+                              3600, now=64*3600)
+        recent = latest_contiguous_bars(bars, 3600)
+        self.assertEqual(len(recent), 3)
+        self.assertEqual(metrics(recent)["status"], "INSUFFICIENT_HISTORY")
+        self.assertEqual(missing_intervals(bars, 3600)[0]["missing_count"], 1)
 
     def test_stale_fails_closed(self):
         bars = normalize_bars({"candles": [row(0), row(900)]}, 900, now=9000)
