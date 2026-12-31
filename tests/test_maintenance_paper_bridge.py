@@ -8,7 +8,16 @@ from durable_paper_bridge import update_paper_ledger
 from forward_paper_audit import audit_forward_paper
 from forward_trade_source_eras import audit_forward_trade_source_eras
 from persistent_paper import PaperLedger
-from tests.test_venue_maintenance import START,REOPEN,bar
+from datetime import datetime, timezone
+from decimal import Decimal
+from crypto_market import Bar
+
+START=int(datetime(2026,12,31,21,45,tzinfo=timezone.utc).timestamp())
+REOPEN=int(datetime(2026,12,31,23,0,tzinfo=timezone.utc).timestamp())
+
+def bar(ts):
+    return Bar(ts,Decimal("50000"),Decimal("50100"),Decimal("49900"),
+               Decimal("50025"),Decimal("100"))
 
 
 class MaintenancePaperBridgeTests(unittest.TestCase):
