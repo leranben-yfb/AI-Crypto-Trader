@@ -1,5 +1,6 @@
 """Long-term archive exporter only releases complete historical bars and warmups."""
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from datetime import datetime,timezone
@@ -63,7 +64,7 @@ class MarketArchiveExportTests(unittest.TestCase):
         # Copy the archive and delete one execution bar to simulate damaged
         # observed history; never mutate the original shared test fixture.
         damaged=Path(self.tmp.name)/"execution_missing.sqlite"
-        with sqlite3.connect(self.path) as src,sqlite3.connect(damaged) as dest:
+        with closing(sqlite3.connect(self.path)) as src, closing(sqlite3.connect(damaged)) as dest:
             src.backup(dest)
             dest.execute("DELETE FROM market_candles WHERE timeframe='15m' AND bar_start=?",
                          (END-1800,))
