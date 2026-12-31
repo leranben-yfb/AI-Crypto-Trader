@@ -172,13 +172,13 @@ class PaperLedger:
                     raise ValueError("Conflicting details for duplicate signal ID")
                 self.db.execute("COMMIT")
                 return {"status": "ALREADY_QUEUED"}
-            if sim.last_bar_start is not None and signal_close <= sim.last_bar_start:
-                raise ValueError("Signal was observed after its bar was processed")
-            sim.enqueue(order)
             # First opening no earlier than actual observation (ceil to 15m).
             first_eligible = ((observed_ts + 899) // 900) * 900
             if first_eligible <= signal_close:
                 first_eligible = signal_close + 900
+            if sim.last_bar_start is not None and first_eligible <= sim.last_bar_start:
+                raise ValueError("Paper signal would require an already processed opening")
+            sim.enqueue(order)
             detail = {"id": signal_id, "signal_close": signal_close,
                       "observed_ts": observed_ts,
                       "eligible_bar_start": first_eligible,
