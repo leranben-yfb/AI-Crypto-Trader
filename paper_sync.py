@@ -72,6 +72,7 @@ def synchronize_once(client, *, keyless_journal: Path = Path("runtime/shadow_dec
             },
             "market_history_checkpoint": str(history_path),
             "historical_candles_processed_this_run": result["historical_candles_processed_this_run"],
+            "confirmed_nontradable_15m_candles_skipped": result.get("confirmed_nontradable_15m_candles_skipped",0),
             "signal_handling": result["observed_signal_handling"],
             "ledger": result["ledger"],
             "new_fill_events": result["new_fill_events"],
