@@ -35,6 +35,16 @@ class PaperHealthTests(unittest.TestCase):
         self.assertEqual(result["paper"]["event_counts"],{})
         self.assertEqual(result["paper"]["hypothetical_account"]["equity_usd"],"10000")
 
+    def test_candle_due_status_independent_of_recent_data(self):
+        with PaperLedger(self.ledger) as p:
+            p.advance(Bar(900,Decimal("100"),Decimal("110"),Decimal("90"),Decimal("105"),Decimal("50")))
+        # UTC 18:15+45 seconds: an 18:15 candle may still be publishing.
+        r=local_health(self.ledger,self.shadow,now=clock(1800+45))
+        self.assertEqual(r["status"],"RECENT_CANDLES")
+        self.assertEqual(r["expected_candle"]["status"],"UP_TO_DATE")
+        r=local_health(self.ledger,self.shadow,now=clock(2700+45))
+        self.assertEqual(r["expected_candle"]["status"],"CLOSE_WITHIN_GRACE")
+
     def test_stale_paper_account_is_not_reported_healthy(self):
         with PaperLedger(self.ledger) as p:
             p.advance(Bar(900,Decimal("100"),Decimal("110"),Decimal("90"),Decimal("105"),Decimal("50")))
