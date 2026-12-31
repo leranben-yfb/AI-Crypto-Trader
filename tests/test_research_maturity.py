@@ -14,6 +14,12 @@ def fixtures(n=5,trades=0,funding_hours=1):
             "monitor_heartbeat":{"status":"STOPPED"}}
     gates={"mode":"OBSERVED_SIGNAL_GATE_AUDIT_ONLY",
            "total_observed_decisions":n,
+           "current_source_sha256":"a"*64,
+           "current_source_observed_decisions":n,
+           "latest_contiguous_current_source_decisions":8,
+           "current_source_observed_actions":{"FLAT":n,"WATCH_LONG":0,"WATCH_SHORT":0},
+           "research_code_eras_observed":1,
+           "legacy_without_source_fingerprint":0,
            "actions":{"FLAT":n,"WATCH_LONG":0,"WATCH_SHORT":0},
            "flat_reason_counts":{"4-hour trend is mixed":n},
            "latest_observation":{"observed_trends":{"15m":"MIXED"}}}
@@ -60,6 +66,27 @@ class ResearchMaturityTests(unittest.TestCase):
         result=research_maturity(h,g,f)
         self.assertIn("recent_contiguous_observation_streak",
                       result["unmet_research_targets"])
+
+    def test_historic_high_sample_cannot_substitute_for_current_code_evidence(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        g["current_source_observed_decisions"]=3
+        g["latest_contiguous_current_source_decisions"]=3
+        result=research_maturity(h,g,f)
+        self.assertEqual(result["status"],"INSUFFICIENT_FORWARD_EVIDENCE")
+        self.assertIn("enough_current_code_source_observed_decisions",
+                      result["unmet_research_targets"])
+        self.assertIn("recent_current_code_source_contiguous_streak",
+                      result["unmet_research_targets"])
+        self.assertFalse(result["trade_authorized"])
+
+    def test_unknown_current_source_blocks_readiness(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        del g["current_source_observed_decisions"]
+        del g["latest_contiguous_current_source_decisions"]
+        result=research_maturity(h,g,f)
+        self.assertIn("enough_current_code_source_observed_decisions",
+                      result["unmet_research_targets"])
+        self.assertFalse(result["trade_authorized"])
 
     def test_open_position_is_never_certified_by_samples(self):
         h,g,f=fixtures(n=250,trades=31,funding_hours=25)
