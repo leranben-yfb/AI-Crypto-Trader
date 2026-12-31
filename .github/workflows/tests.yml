@@ -7,6 +7,7 @@ on:
 
 jobs:
   unittest:
+    name: Python 3.12 (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,3 +18,31 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Unit tests (mocked, no credentials)
         run: python -m unittest discover -s tests -v
+
+  windows:
+    name: Python 3.12 and PowerShell syntax (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SDK
+        run: python -m pip install -r requirements.txt
+      - name: Unit tests (no credentials or real orders)
+        run: python -m unittest discover -s tests -v
+      - name: PowerShell 5.1 validation script syntax
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'scripts/validate_research.ps1').Path,
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List | Out-String | Write-Host
+            exit 1
+          }
+          Write-Host "Validation script parses under Windows PowerShell 5.1."
