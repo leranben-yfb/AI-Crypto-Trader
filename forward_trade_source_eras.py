@@ -60,6 +60,9 @@ def audit_forward_trade_source_eras(ledger_path: Path, journal_path: Path) -> di
     unknown_reason=Counter()
     for kind, start, raw in rows:
         item=json.loads(raw)
+        if kind=="VENUE_CLOSED":
+            # Audited by forward_paper_audit; no paper intent, entry or fill.
+            continue
         if kind=="INTENT":
             if pending is not None or open_trade is not None:
                 raise ValueError("Overlapping hypothetical paper intents")
