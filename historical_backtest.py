@@ -74,6 +74,7 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
                          slippage_bps=slippage_bps)
     decisions = {"FLAT": 0, "WATCH_LONG": 0, "WATCH_SHORT": 0}
     journal = []
+    equity_curve = []
     last_exit_index = -cooldown_bars - 1
     for i, bar in enumerate(execution):
         # First process orders already queued after the preceding candle.
@@ -82,8 +83,13 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
             if event["type"] == "EXIT":
                 last_exit_index = i
 
-        # This decision is made *only after this bar closes*.
+        # Mark the same persistent paper account after EVERY completed bar.
+        # No forced end-of-day exits, no resets, and no future candle prices.
         timestamp = bar.start + BAR_SECONDS["15m"]
+        equity_curve.append({"timestamp": timestamp, "cash_usd": str(sim.cash),
+                             "equity_usd": str(sim.equity()),
+                             "has_position": sim.position is not None})
+        # This decision is made *only after this bar closes*.
         market = asof_market(frames, timestamp)
         decision = evaluate(market)
         action = decision["action"]
@@ -113,6 +119,7 @@ def run_backtest(payload: dict, *, starting_equity: str = "10000",
             "decisions": decisions, "simulator": sim.summary(),
             "performance": {key: value for key, value in attribution.items() if key != "trades"},
             "trades": attribution["trades"], "journal": journal,
+            "equity_curve": equity_curve,
             "limitations": ["Same historical data used for research and simulation; not out-of-sample",
                             "No funding, maintenance margin, liquidation or order book impact",
                             "Fee/slippage assumptions are illustrative, not verified exchange cost data",
