@@ -32,3 +32,16 @@ If the combined foreground `ELMS-Monitor.cmd` is actively running, do not run th
 New Python tests cover signal categorization, unknown legacy trends, timeframe capture, and permanent prohibition on live order authorization. Expected count is **229** (213 previously owner-verified, plus 7 signal-gate tests, 7 research maturity tests, and 2 shadow journal tests). The new PowerShell helper itself still requires local execution to confirm Windows behavior.
 
 There is still no live trading support. This change makes the existing model's **reasons for remaining FLAT** observable before making statistically justified strategy improvements.
+
+## December 31, 2026 — 229 Windows tests verified; monitoring-gap correction
+
+The owner ran **229/229 Windows tests** and the full one-click validator. The first completed scan of the 19:00 UTC BTC candle recorded `FLAT` because the actual observed trends were **15m BEAR, 1h MIXED, 4h BULL, 1d MIXED**. The following scan correctly deduplicated the same closed bar. The local hypothetical paper account remained at $10,000, with 0 open positions and fills. A second distinct **finalized** BTC funding hour (19:00 UTC) was recorded with no unknown hourly gaps.
+
+The shadow journal showed **2 missed 15-minute decision periods** earlier in the day. Previous research-readiness logic treated any historic gap as a permanent blocker, even after monitoring later resumes correctly. This has been corrected without erasing or hiding historical data:
+
+- `missed_15m_observation_periods` still reports the **all-time cumulative** count (2 in the owner's latest log).
+- `latest_contiguous_observed_15m_candles` now measures only the **current uninterrupted streak** of actual saved 15m decisions, resetting after a missing period.
+- `longest_contiguous_observed_15m_candles` reports the best streak seen so far.
+- The provisional research-maturity `recent_contiguous_observation_streak` check requires at least **8 consecutive recorded 15m decisions**, while retaining `historic_missing_15m_observation_periods` as an explicit audit statistic. These targets are research-quality heuristics, not statistically validated trading requirements.
+
+No past missing signal is imputed as FLAT or WATCH, no strategy threshold has been changed, and `trade_authorized` remains hardcoded false. Monitoring can recover data-quality standing naturally without falsifying its history.
