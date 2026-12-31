@@ -10,8 +10,9 @@ def main():
     p.add_argument("--ledger",type=Path,default=Path("runtime/paper_account.sqlite"))
     p.add_argument("--journal",type=Path,default=Path("runtime/shadow_decisions.json"))
     p.add_argument("--max-lag-bars",type=int,default=2)
+    p.add_argument("--heartbeat",type=Path,default=Path("runtime/paper_monitor_heartbeat.json"))
     a=p.parse_args()
-    print(json.dumps(local_health(a.ledger,a.journal,max_lag_bars=a.max_lag_bars),indent=2))
+    print(json.dumps(local_health(a.ledger,a.journal,max_lag_bars=a.max_lag_bars,heartbeat_path=a.heartbeat),indent=2))
     return 0
 
 if __name__=="__main__":
