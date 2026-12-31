@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from research_signals import evaluate
+from research_fingerprint import research_source_fingerprint
 
 SCHEMA = 1
 
@@ -82,6 +83,7 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
         "observed_utc": observed.isoformat(),
         "observation_lag_seconds": round((observed - dt).total_seconds(), 3),
         "model": decision["model"],
+        "research_source_sha256": research_source_fingerprint(),
         "action": decision["action"],
         "reasons": decision["reasons"],
         "research_only": True,
