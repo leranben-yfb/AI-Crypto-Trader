@@ -18,6 +18,15 @@ class LocalValidationLauncherTests(unittest.TestCase):
         self.assertNotIn("git checkout", script.lower())
         self.assertNotIn("git clean", script.lower())
 
+    def test_windows_git_stderr_is_logged_without_false_failure(self):
+        script = (ROOT / "scripts" / "validate_research.ps1").read_text(encoding="utf-8")
+        self.assertIn('$priorErrorAction = $ErrorActionPreference', script)
+        self.assertIn('$ErrorActionPreference = "Continue"', script)
+        self.assertIn('$ErrorActionPreference = $priorErrorAction', script)
+        self.assertIn('$code = $LASTEXITCODE', script)
+        self.assertIn('if ($code -ne 0)', script)
+        self.assertIn('2>&1', script)
+
     def test_uses_read_only_existing_commands_and_bounded_cycles(self):
         script = (ROOT / "scripts" / "validate_research.ps1").read_text(encoding="utf-8")
         for required in ("unittest", "run_research_session.py",
