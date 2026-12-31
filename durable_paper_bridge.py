@@ -14,6 +14,7 @@ from historical_backtest import decode
 from paper_simulator import PaperOrder
 from persistent_paper import PaperLedger
 from shadow_paper_replay import observed_signals
+from venue_calendar import confirms_entire_missing_span
 
 
 def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> dict:
@@ -36,7 +37,7 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
             # A stale history file cannot establish the account's current mark.
             raise ValueError("Paper history is older than durable ledger watermark")
         newer = [b for b in bars if b.start > watermark]
-        if newer and newer[0].start != watermark + step:
+        if newer and newer[0].start != watermark + step and not confirms_entire_missing_span(watermark,newer[0].start):
             raise ValueError("Paper candle catch-up gap; cannot resume safely")
     else:
         newer = bars
@@ -44,7 +45,7 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
     # irrelevant gaps must not permanently block a safely persisted account.
     # Preflight the FULL unprocessed slice before making any ledger writes.
     for previous, current in zip(newer, newer[1:]):
-        if current.start != previous.start + step:
+        if current.start != previous.start + step and not confirms_entire_missing_span(previous.start,current.start):
             raise ValueError("Historical 15-minute candle gap; paper state unchanged")
 
     statistics = {
@@ -63,7 +64,14 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
 
     fills = []
     processed = 0
+    verified_nontradable_skipped = 0
     for candle in newer:
+        previous_processed=ledger.snapshot()["last_bar_start"]
+        if previous_processed is not None and candle.start>previous_processed+step:
+            # The ledger itself checks the whole missing range and strictly
+            # refuses to skip an existing/pending paper position.
+            result=ledger.skip_confirmed_venue_closure(next_bar_start=candle.start)
+            verified_nontradable_skipped+=result["nontradable_candles"]
         # At the bar open, only signals already OBSERVED are eligible.
         # Older journal entries not previously processed are never backfilled.
         while cursor < len(signals) and signals[cursor]["observed_ts"] <= candle.start:
@@ -115,6 +123,7 @@ def update_paper_ledger(history: dict, journal: dict, ledger: PaperLedger) -> di
     return {
         "mode": "OFFLINE_DURABLE_PAPER_REPLAY",
         "historical_candles_processed_this_run": processed,
+        "confirmed_nontradable_15m_candles_skipped": verified_nontradable_skipped,
         "observed_signal_handling": statistics,
         "ledger": ledger.snapshot(),
         "new_fill_events": fills,
