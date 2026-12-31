@@ -68,6 +68,12 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
     observed = datetime.now(timezone.utc)
     if observed < dt:
         raise ValueError("Observation clock precedes completed candle")
+    trend_state = {
+        tf: (snapshot["timeframes"].get(tf, {}).get("metrics") or {}).get("trend")
+        for tf in ("15m", "1h", "4h", "1d")
+    }
+    complete_trends = all(trend in ("BULL", "BEAR", "MIXED")
+                          for trend in trend_state.values())
     entry = {
         "bar_close_unix": ts,
         "bar_close_utc": dt.isoformat(),
@@ -81,10 +87,7 @@ def record_snapshot(path: Path, snapshot: dict) -> dict:
         "research_only": True,
         # Diagnostic only: preserve the exact observed trend state that led
         # to FLAT/WATCH. This does not affect the existing trading decision.
-        "observed_trends": {
-            tf: (snapshot["timeframes"].get(tf, {}).get("metrics") or {}).get("trend")
-            for tf in ("15m", "1h", "4h", "1d")
-        },
+        "observed_trends": trend_state if complete_trends else None,
         "hypothetical_setup": {
             key: decision[key] for key in (
                 "reference_price", "hypothetical_stop", "hypothetical_target",
