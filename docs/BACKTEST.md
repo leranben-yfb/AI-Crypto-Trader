@@ -43,3 +43,21 @@ The initial 5-day period avoids the **known December 24, 2026 hourly candle omis
 ## After this run
 
 Evaluate order counts, P&L, losses, gate rejection reasons and data coverage; then add research-only performance attribution, more realistic fee/funding assumptions, and longer dated regime samples without look-ahead. Trade authorization and GUI require separate development and additional explicit safety gates.
+
+## First real Windows backtest — December 31, 2026
+
+The owner ran the first five-day backtest against locally collected Coinbase BTC perpetual OHLCV. **47 tests passed.** The backtest consumed **479 completed 15-minute bars** and produced 437 FLAT decisions, 42 WATCH_LONG decisions, and 0 WATCH_SHORT decisions. The simulator closed **3 paper trades**, with **$9,988.930357...** ending cash/equity on a hypothetical $10,000 balance, an estimated **-$11.069642... (-0.1107%)** result. No trades were placed with Coinbase. These are *unverified simulation estimates*, not execution results, and the small sample cannot determine strategy profitability. The repeated WATCH_LONG decisions are scans, not 42 distinct orders.
+
+### Research integrity improvement
+
+`paper_analytics.py` now pairs ENTRY and EXIT fills to compute complete round-trip P&L **including BOTH entry and exit fees**, wins/losses, profit factor, closed-cash drawdown, and per-trade attribution. It independently reconciles journal cash changes against the simulator summary; any mismatch fails rather than quietly reporting performance.
+
+Important: closed-cash drawdown is **not** maximum real equity drawdown, and the model still lacks funding, liquidation, maintenance margin and realistic market execution costs. P&L statistics are not meaningful without a larger out-of-sample evaluation. The simulator remains offline and does not support real trading.
+
+On Windows, after pulling the branch and running the expanded **55-test** suite, rerun using the market-data file already saved by the earlier Coinbase request; no new API calls or secret access needed:
+
+```powershell
+.\.venv\Scripts\python.exe run_backtest.py --history-file runtime/btc_futures_history.json --equity 10000
+```
+
+Share the printed `performance`, `trades`, and `simulator` blocks (without credentials or other private data) to inspect the losses and actual fee impact before any strategy modification.
