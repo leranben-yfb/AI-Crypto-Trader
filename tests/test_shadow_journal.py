@@ -37,6 +37,15 @@ class ShadowJournalTests(unittest.TestCase):
         self.assertEqual(second["status"], "ALREADY_RECORDED")
         self.assertEqual(len(load_journal(self.path)["entries"]), 1)
 
+    def test_observation_timestamp_is_recorded_at_or_after_closed_bar(self):
+        with patch("shadow_journal.evaluate", return_value=decision()):
+            out = record_snapshot(self.path, snapshot("2026-12-31T16:45:00+00:00"))
+        self.assertIn("observed_utc", out["entry"])
+        from datetime import datetime
+        seen = datetime.fromisoformat(out["entry"]["observed_utc"])
+        close = datetime.fromisoformat(out["entry"]["bar_close_utc"])
+        self.assertGreaterEqual(seen, close)
+
     def test_new_closed_bar_appends_once(self):
         with patch("shadow_journal.evaluate", return_value=decision()):
             record_snapshot(self.path, snapshot())
