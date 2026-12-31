@@ -10,6 +10,7 @@ from pathlib import Path
 from historical_backtest import run_backtest
 from market_archive_export import archive_history
 from strategy_robustness import robustness_report
+from research_model_comparison import compare_fixed_models
 
 
 def main():
@@ -18,11 +19,18 @@ def main():
     p.add_argument("--days",type=int,default=7)
     p.add_argument("--equity",default="10000")
     p.add_argument("--as-of-utc",default=None)
-    p.add_argument("--include-cost-stress",action="store_true")
+    options=p.add_mutually_exclusive_group()
+    options.add_argument("--include-cost-stress",action="store_true")
+    options.add_argument("--compare-candidates",action="store_true")
     a=p.parse_args()
     history=archive_history(a.archive,research_days=a.days,as_of_utc=a.as_of_utc)
-    result=robustness_report(history,starting_equity=a.equity) if a.include_cost_stress else run_backtest(history,starting_equity=a.equity)
-    if not a.include_cost_stress:
+    if a.compare_candidates:
+        result=compare_fixed_models(history,starting_equity=a.equity)
+    elif a.include_cost_stress:
+        result=robustness_report(history,starting_equity=a.equity)
+    else:
+        result=run_backtest(history,starting_equity=a.equity)
+    if not (a.include_cost_stress or a.compare_candidates):
         result={key:value for key,value in result.items() if key not in ("journal","equity_curve")}
     print(json.dumps(result,indent=2))
     return 0
