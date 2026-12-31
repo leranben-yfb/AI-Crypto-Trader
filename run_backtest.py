@@ -35,7 +35,7 @@ def main():
         result = run_backtest(history, starting_equity=args.equity)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
-        print(json.dumps({k: v for k, v in result.items() if k != "journal"}, indent=2))
+        print(json.dumps({k: v for k, v in result.items() if k not in ("journal", "equity_curve")}, indent=2))
         print("Journal saved to:", args.output)
         return 0
     except Exception as exc:
