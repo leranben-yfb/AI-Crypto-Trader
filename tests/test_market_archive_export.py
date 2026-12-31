@@ -74,7 +74,7 @@ class MarketArchiveExportTests(unittest.TestCase):
 
     def test_missing_daily_warmup_fails_closed(self):
         damaged=Path(self.tmp.name)/"daily_missing.sqlite"
-        with sqlite3.connect(self.path) as src,sqlite3.connect(damaged) as dest:
+        with closing(sqlite3.connect(self.path)) as src, closing(sqlite3.connect(damaged)) as dest:
             src.backup(dest)
             dest.execute("DELETE FROM market_candles WHERE timeframe='1d' AND bar_start<?",
                          (END-30*86400,))
