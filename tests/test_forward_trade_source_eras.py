@@ -30,7 +30,7 @@ class ForwardTradeEraTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def record_signal(self, *, source=None, action="WATCH_LONG", model=MODEL,
-                      include=True):
+                      include=True, observed="1970-01-01T00:15:01+00:00"):
         rows=[]
         if include:
             entry={"bar_close_unix":900,
@@ -38,7 +38,7 @@ class ForwardTradeEraTests(unittest.TestCase):
                    "research_only":True,
                    "action":action,
                    "model":model,
-                   "observed_utc":"1970-01-01T00:15:01+00:00",
+                   "observed_utc":observed,
                    "reasons":["test candidate"]}
             if source is not None:
                 entry["research_source_sha256"]=source
@@ -92,6 +92,30 @@ class ForwardTradeEraTests(unittest.TestCase):
         self.complete_paper_trade()
         with self.assertRaisesRegex(ValueError,"contradicts"):
             audit_forward_trade_source_eras(self.ledger,self.journal)
+
+    def test_nonmatching_original_intent_id_remains_unknown(self):
+        import sqlite3
+        self.record_signal(source=research_source_fingerprint())
+        self.complete_paper_trade()
+        with closing(sqlite3.connect(self.ledger)) as conn:
+            record=conn.execute("SELECT id,payload FROM events WHERE kind='INTENT'").fetchone()
+            original=json.loads(record[1])
+            original["id"]="different-intent-id"
+            conn.execute("UPDATE events SET payload=? WHERE id=?",
+                         (json.dumps(original),record[0]))
+            conn.commit()
+        r=audit_forward_trade_source_eras(self.ledger,self.journal)
+        self.assertEqual(r["current_source_closed_paper_trades"],0)
+        self.assertEqual(r["historic_unknown_source_closed_paper_trades"],1)
+
+    def test_source_observation_timestamp_mismatch_remains_unknown(self):
+        self.record_signal(source=research_source_fingerprint(),
+                           observed="1970-01-01T00:15:02+00:00")
+        self.complete_paper_trade()
+        r=audit_forward_trade_source_eras(self.ledger,self.journal)
+        self.assertEqual(r["current_source_closed_paper_trades"],0)
+        self.assertEqual(r["historic_unknown_source_reasons"]
+                         ["intent_id_or_observation_time_not_matched"],1)
 
     def test_no_closed_trades_returns_unknown_not_profit(self):
         self.record_signal(include=False)
