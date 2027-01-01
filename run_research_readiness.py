@@ -12,12 +12,17 @@ from forward_trade_source_eras import audit_forward_trade_source_eras
 from paper_health import local_health
 from research_maturity import research_maturity
 from signal_gate_audit import summarize_signal_gates
+from observed_trend_gate_diagnostic import summarize_observed_alignment
 
 
 def readiness_report(*, ledger: Path, journal: Path,
                      funding_journal: Path, heartbeat: Path) -> dict:
     health=local_health(ledger,journal,heartbeat_path=heartbeat)
     gates=summarize_signal_gates(journal)
+    alignment=summarize_observed_alignment(journal)
+    if (alignment["all_time"]["total_recorded_decisions"]!=gates["total_observed_decisions"]
+            or alignment["current_code"]["total_recorded_decisions"]!=gates["current_source_observed_decisions"]):
+        raise ValueError("Observed BTC trend alignment and source-era journal counts do not reconcile")
     funding=funding_summary(read_history(funding_journal))
     forward=audit_forward_paper(ledger)
     source_eras=audit_forward_trade_source_eras(ledger,journal)
@@ -30,6 +35,7 @@ def readiness_report(*, ledger: Path, journal: Path,
     snapshot_closed=((health.get("paper") or {}).get("hypothetical_account") or {}).get("closed_trades")
     if snapshot_closed is not None and snapshot_closed != forward["closed_trades"]:
         raise ValueError("Paper health and independent fill journal disagree; rerun when monitoring is stopped")
+    report["observed_trend_gate_proximity"]=alignment
     report["forward_trade_code_eras"]={
         "status":source_eras["status"],
         "current_source_closed_paper_trades":source_eras["current_source_closed_paper_trades"],
