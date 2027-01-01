@@ -75,8 +75,9 @@ def research_maturity(health: dict, gates: dict, funding: dict, *,
             "met":funded_hours>=min_unique_final_funding_hours,
             "observed":funded_hours,"research_target":min_unique_final_funding_hours},
         "paper_data_current_at_inspection":{
-            "met":health.get("expected_candle",{}).get("status")=="UP_TO_DATE",
-            "observed":health.get("expected_candle",{}).get("status")},
+            "met":health.get("expected_candle",{}).get("status") in ("UP_TO_DATE","CLOSE_WITHIN_GRACE","VENUE_CLOSED_SCHEDULED"),
+            "observed":health.get("expected_candle",{}).get("status"),
+            "notice":"A candle within the configured publication grace is not overdue; confirmed venue maintenance has no expected tradable bars. Unexplained late candles still fail."},
         "recent_contiguous_observation_streak":{
             "met":type(health.get("shadow",{}).get("latest_contiguous_observed_15m_candles")) is int
                   and health["shadow"]["latest_contiguous_observed_15m_candles"]>=min_recent_contiguous_observations,
