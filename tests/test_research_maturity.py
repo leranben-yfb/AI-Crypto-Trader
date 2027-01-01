@@ -42,6 +42,21 @@ class ResearchMaturityTests(unittest.TestCase):
         self.assertEqual(result["status"],"SAMPLE_TARGETS_MET_MANUAL_REVIEW_ONLY")
         self.assertIs(result["trade_authorized"],False)
 
+    def test_candle_within_normal_publication_grace_is_not_a_data_failure(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        h["expected_candle"]["status"]="CLOSE_WITHIN_GRACE"
+        out=research_maturity(h,g,f)
+        self.assertTrue(out["checks"]["paper_data_current_at_inspection"]["met"])
+        self.assertNotIn("paper_data_current_at_inspection",out["unmet_research_targets"])
+        self.assertFalse(out["trade_authorized"])
+
+    def test_confirmed_maintenance_window_is_not_an_overdue_tradable_candle(self):
+        h,g,f=fixtures(n=250,trades=31,funding_hours=25)
+        h["expected_candle"]["status"]="VENUE_CLOSED_SCHEDULED"
+        out=research_maturity(h,g,f)
+        self.assertTrue(out["checks"]["paper_data_current_at_inspection"]["met"])
+        self.assertFalse(out["trade_authorized"])
+
     def test_missing_data_is_a_blocker(self):
         h,g,f=fixtures(n=250,trades=31,funding_hours=25)
         h["expected_candle"]["status"]="CANDLE_BEHIND"
