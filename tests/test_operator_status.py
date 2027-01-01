@@ -67,7 +67,7 @@ class OperatorStatusTests(unittest.TestCase):
         self.assertEqual(report["current_code_observed_signals"],2)
         self.assertEqual(report["current_code_watch_long"],0)
         output=format_operator_status(report)
-        self.assertIn("Confirmation:",output)
+        self.assertIn("Current-code confirmation:",output)
         self.assertIn("1h only 1",output)
         self.assertFalse(report["trade_authorized"])
 
