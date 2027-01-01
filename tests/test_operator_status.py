@@ -43,6 +43,34 @@ class OperatorStatusTests(unittest.TestCase):
         self.assertEqual(out["genuine_closed_forward_paper_trades"],0)
         self.assertEqual(self.ledger.read_bytes(),original)
 
+    def test_genuine_observed_4h_1h_15m_breakdown_is_in_status(self):
+        from datetime import datetime,timezone
+        from research_fingerprint import research_source_fingerprint
+        def observation(t, hourly, tactical):
+            return {
+                "bar_close_unix":t,
+                "bar_close_utc":datetime.fromtimestamp(t,timezone.utc).isoformat(),
+                "observed_utc":datetime.fromtimestamp(t+5,timezone.utc).isoformat(),
+                "research_only":True,
+                "research_source_sha256":research_source_fingerprint(),
+                "action":"FLAT","reasons":["No full 4h trend confirmation"],
+                "observed_trends":{"4h":"BULL","1h":hourly,
+                                   "15m":tactical,"1d":"MIXED"}}
+        self.journal.write_text(json.dumps({"schema":1,"entries":[
+            observation(900,"MIXED","BEAR"),
+            observation(1800,"BULL","MIXED")]}),encoding="utf-8")
+        report=self.inspect()
+        near=report["current_code_trend_gate_evidence"]
+        self.assertEqual(near["neither_1h_nor_15m_confirm"],1)
+        self.assertEqual(near["only_1h_confirms_4h"],1)
+        self.assertEqual(near["both_confirm_4h"],0)
+        self.assertEqual(report["current_code_observed_signals"],2)
+        self.assertEqual(report["current_code_watch_long"],0)
+        output=format_operator_status(report)
+        self.assertIn("Confirmation:",output)
+        self.assertIn("1h only 1",output)
+        self.assertFalse(report["trade_authorized"])
+
     def test_no_signal_falsification_or_monitor_status_guessing(self):
         out=self.inspect()
         self.assertEqual(out["all_time_observed_15m_signals"],0)
