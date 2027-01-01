@@ -31,6 +31,7 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
     signal=report["observed_action_counts"]
     source=report.get("current_source_observed_actions") or {}
     paper=report["genuine_forward_paper_evidence"]
+    proximity=report["observed_trend_gate_proximity"]["current_code"]
     return {
         "mode":"ELMS_LOCAL_READ_ONLY_OPERATOR_STATUS",
         "trade_authorized":False,
@@ -43,6 +44,19 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
         "current_code_observed_signals":report["checks"]["enough_current_code_source_observed_decisions"]["observed"],
         "current_code_watch_long":source.get("WATCH_LONG",0),
         "current_code_watch_short":source.get("WATCH_SHORT",0),
+        "current_code_trend_gate_evidence":{
+            "complete_diagnostics":proximity["complete_trend_diagnostics"],
+            "unknown_diagnostics":proximity["unknown_trend_diagnostics"],
+            "4h_bull":proximity["dominant_4h_bull"],
+            "4h_bear":proximity["dominant_4h_bear"],
+            "4h_mixed":proximity["dominant_4h_mixed"],
+            "neither_1h_nor_15m_confirm":proximity["neither_1h_nor_15m_aligns"],
+            "only_1h_confirms_4h":proximity["only_1h_confirms_4h"],
+            "only_15m_confirms_4h":proximity["only_15m_confirms_4h"],
+            "both_confirm_4h":proximity["both_1h_15m_align_with_4h"],
+            "trend_stage_aligned_but_flat":proximity["trend_stage_aligned_but_flat"],
+            "daily_opposes_4h":proximity["daily_opposes_4h"],
+        },
         "current_code_consecutive_15m_observations":report["checks"]["recent_current_code_source_contiguous_streak"]["observed"],
         "historic_missing_15m_observation_periods":report.get("historic_missing_15m_observation_periods"),
         "genuine_closed_forward_paper_trades":paper["closed_trades"],
@@ -71,6 +85,9 @@ def format_operator_status(data: dict) -> str:
         f"Current code 15m observations: {data['current_code_observed_signals']} "
         f"(long {data['current_code_watch_long']}, short {data['current_code_watch_short']})",
         f"Current code consecutive 15m observations: {data['current_code_consecutive_15m_observations']}",
+        "Current-code 4h trend: bull {4h_bull}, bear {4h_bear}, mixed {4h_mixed}".format(**data["current_code_trend_gate_evidence"]),
+        "Current-code confirmation: neither {neither_1h_nor_15m_confirm}, 1h only {only_1h_confirms_4h}, 15m only {only_15m_confirms_4h}, both {both_confirm_4h}".format(**data["current_code_trend_gate_evidence"]),
+        "Current-code unknown trend diagnostics: {unknown_diagnostics}; daily opposition: {daily_opposes_4h}; trend aligned but FLAT: {trend_stage_aligned_but_flat}".format(**data["current_code_trend_gate_evidence"]),
         f"Historic missing observation periods: {data['historic_missing_15m_observation_periods']}",
         f"Actual observed finalized funding hours: {data['actual_observed_final_funding_hours']}",
         f"Completed simulated forward trades: {data['genuine_closed_forward_paper_trades']}",
