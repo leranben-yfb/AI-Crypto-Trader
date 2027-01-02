@@ -27,7 +27,7 @@ def inspect_adaptive(ledger_path: Path=Path("runtime/adaptive_paper_v1.sqlite"))
         db.close()
     events=[(kind,json.loads(payload)) for kind,payload in rows]
     allowed={"ACTIVATED","INTENT","ENTRY","SKIPPED","EXIT",
-             "STOP_PROPOSED","STOP_EFFECTIVE"}
+             "STOP_PROPOSED","STOP_EFFECTIVE","RISK_OBSERVED"}
     if any(kind not in allowed for kind,_ in events):
         raise ValueError("Unknown adaptive audit event")
     if not events or events[0][0]!="ACTIVATED":
@@ -36,6 +36,7 @@ def inspect_adaptive(ledger_path: Path=Path("runtime/adaptive_paper_v1.sqlite"))
         raise ValueError("Adaptive closed trade journal disagrees")
     if [p for k,p in events if k=="EXIT"]!=sim.trades:
         raise ValueError("Adaptive exit history differs")
+    last_risk=next((p for k,p in reversed(events) if k=="RISK_OBSERVED"),None)
     return {**base,"status":"FORWARD_ADAPTIVE_RESEARCH_ACTIVE",
             "activated_after_candle_start_unix":data["activated_after_bar_start"],
             "last_processed_candle_start_unix":sim.last_bar_start,
@@ -53,5 +54,6 @@ def inspect_adaptive(ledger_path: Path=Path("runtime/adaptive_paper_v1.sqlite"))
             "paper_cash_usd":str(sim.cash),
             "hypothetical_equity_usd":str(sim.equity()),
             "realized_pnl_usd":str(sim.cash-sim.starting_equity),
+            "last_dynamic_risk_observation":last_risk,
             "lifecycle_event_counts":{k:sum(x==k for x,_ in events) for k in sorted(allowed)},
             "caveat":"15m OHLC next-future-bar simulated stop changes only. Neither real-time order book nor live order/stop."}
