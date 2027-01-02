@@ -18,3 +18,13 @@ The `ELMS-Status.cmd` launcher does not pull GitHub changes, run Coinbase data c
 **Deployment:** New code is only on the feature branch. An existing Windows monitor process does not change automatically. At the next operator-chosen maintenance window, first stop the monitor safely, update the repo from the same feature branch (e.g. use the existing supported `ELMS-Check.cmd` update/validation workflow), then restart it. After that, the separate `ELMS-Status.cmd` can be opened independently for inspection at any time.
 
 **Research-only limitation:** These values are simulated local paper accounting with simplified fill/fees. No authenticated exchange positions, protective exchange stops, funding cash settlement, maintenance margin or liquidation proof are available. No live trading capability is enabled.
+
+## January 1, 2027 — latest paper trade and heartbeat improvement
+
+The read-only status now includes **the latest completed genuine local simulated paper trade**, with direction, contract count, hypothetical fill prices, modeled net P&L and whether the exit was a stop or target. It reads from the owner's **existing** SQLite paper account using read-only connections and cross-reconciles the ledger. The trade output is not a Coinbase brokerage fill. A concurrent new paper fill can cause the snapshot to fail closed; simply retry the status view later rather than stopping or changing the monitor.
+
+A companion one-click **`ELMS-Trades.cmd`** shows the last five recorded completed simulated trades in greater detail. For an offline JSON version use `.\.venv\Scripts\python.exe run_paper_trade_review.py --json`. This separate tool also does not call Coinbase, take monitor locks or edit any local file. See [PAPER_TRADE_REVIEW.md](PAPER_TRADE_REVIEW.md).
+
+The previous heartbeat reader incorrectly flagged an otherwise healthy five-minute research monitor after **180 seconds**. The default staleness threshold is now **720 seconds (12 minutes)**, enough for two normal five-minute intervals plus jitter. `STALE_HEARTBEAT` after that threshold remains an **unverified stale status**, not independent proof a process died. Exact elapsed age is available from the underlying heartbeat report.
+
+These status/reporting changes do **not** change the original BTC model, its risk thresholds or its three-file research source fingerprint. They do not retroactively alter existing simulated trades or the author's private runtime history. As with all staged GitHub changes, they take effect on the owner’s Windows PC only after an intentional future pull; an already running monitor process is not interrupted.
