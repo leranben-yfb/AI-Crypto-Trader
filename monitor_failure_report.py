@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 STAGES={"startup","paper_market_sync","final_funding_observation",
-        "market_archive_checkpoint","status_heartbeat"}
+        "market_archive_checkpoint","adaptive_paper_sync","status_heartbeat"}
 KNOWN={
     "Refusing to journal a trading candidate with stale or incomplete market data":
         "MARKET_DATA_QUALITY_GATE",
