@@ -63,6 +63,7 @@ def inspect_stream_status(path: Path=DEFAULT_STATUS,*,now: datetime | None=None,
             "original_fixed_paper_flow_risk_flags":(
                 (obj.get("original_fixed_paper_flow_risk") or {}).get("risk_flags")
                 if verified else ["UNVERIFIED_OR_STALE_FUTURES_FEED"]),
+            "last_sanitized_failure":obj.get("last_sanitized_failure"),
             "last_error_code":obj.get("last_error_code"),
             "important":"Public market-depth/flow data do NOT adjust the simulated protective stop or authorize real Coinbase orders."}
 
@@ -90,7 +91,8 @@ def main():
                           ("executed_trade_imbalance","Trade aggressor imbalance"),
                           ("live_paper_risk_flags","Adaptive paper position risk alerts"),
                           ("original_fixed_paper_flow_risk_flags","Original fixed paper risk alerts"),
-                          ("last_error_code","Sanitized error code")):
+                          ("last_error_code","Sanitized error code"),
+                          ("last_sanitized_failure","Failure stage/channel/sequence")):
             if key in r:
                 print(label+":",r[key])
         print("NO EXCHANGE ORDERS OR AUTOMATIC STREAM-DRIVEN STOP CHANGES.")
