@@ -204,6 +204,35 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"policy code changed"):
             inspect_adaptive(self.path)
 
+    def test_matched_fixed_control_keeps_original_stop_while_adaptive_exits(self):
+        fixed=self.path.with_name("fixed.sqlite")
+        signal=journal()
+        def control(source):
+            return advance_adaptive_forward(history(source),signal,
+                ledger_path=fixed,policy_mode="fixed",
+                now_unix=source[-1]["start"]+960)
+        start=bars(last=19)
+        self.run_cycle(start)
+        control(start)
+        for until in (20,21,22):
+            source=bars(last=until,entry_open=21)
+            self.run_cycle(source,signal)
+            control(source)
+        source=bars(last=23,entry_open=21)
+        source[-1].update({"open":95,"high":105,"low":88,"close":100})
+        adaptive=self.run_cycle(source,signal)
+        baseline=control(source)
+        self.assertEqual(adaptive["closed_trades"],1)
+        self.assertFalse(adaptive["open_position"])
+        self.assertEqual(baseline["closed_trades"],0)
+        self.assertTrue(baseline["open_position"])
+        self.assertEqual(baseline["current_stop"],"110")
+        self.assertFalse(adaptive["trade_authorized"])
+        self.assertFalse(baseline["trade_authorized"])
+        fixed_status=inspect_adaptive(fixed)
+        self.assertEqual(fixed_status["status"],"FORWARD_ADAPTIVE_RESEARCH_ACTIVE")
+        self.assertEqual(fixed_status["effective_stop"],"110")
+
     def test_no_broker_adapter_and_only_private_adaptive_ledger(self):
         import adaptive_forward_paper as mod
         self.assertFalse(hasattr(mod,"RESTClient"))
