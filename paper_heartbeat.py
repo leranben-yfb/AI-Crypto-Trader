@@ -34,7 +34,7 @@ def write_heartbeat(path: Path, *, state: str, cycles: int, at: datetime | None=
     return record
 
 def inspect_heartbeat(path: Path, *, now: datetime | None=None,
-                      stale_seconds: int=180) -> dict:
+                      stale_seconds: int=720) -> dict:
     if not isinstance(stale_seconds,int) or stale_seconds<1:
         raise ValueError("Invalid heartbeat freshness threshold")
     path=Path(path)
@@ -53,10 +53,15 @@ def inspect_heartbeat(path: Path, *, now: datetime | None=None,
     age=(clock-stamp).total_seconds()
     if age < -5:
         raise ValueError("Heartbeat timestamp is in the future")
+    # Combined read-only BTC monitor evaluates every 300s; 180s would
+    # incorrectly report STALE_HEARTBEAT between perfectly normal scans.
+    # Default to 720s (two missed nominal scan periods plus jitter).
+    # Status is a data freshness observation, never independent uptime proof.
     status=("STOPPED" if record["state"]=="STOPPED" else
             "HALTED" if record["state"]=="HALTED" else
             "STALE_HEARTBEAT" if age>stale_seconds else "RECENT_HEARTBEAT_UNVERIFIED")
     return {"status":status,"last_state":record["state"],
+            "stale_after_seconds":stale_seconds,
             "last_update_utc":stamp.isoformat(),
             "successful_cycles":record.get("successful_cycles"),
             "age_seconds":round(age),
