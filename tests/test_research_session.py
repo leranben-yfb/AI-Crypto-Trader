@@ -159,7 +159,9 @@ class CombinedResearchSessionTests(unittest.TestCase):
         self.assertFalse(r[0]["adaptive_trade_authorized"])
         archive.assert_called_once()
         journal.assert_called_once()
-        adaptive.assert_called_once()
+        self.assertEqual(adaptive.call_count,2)
+        self.assertEqual([c.kwargs["policy_mode"] for c in adaptive.call_args_list],["fixed","adaptive"])
+        self.assertEqual(r[0]["paired_fixed_control_closed_trades"],0)
 
     def test_adaptive_gap_halts_with_sanitized_stage_never_ordering(self):
         state={**paper(),"market_history_checkpoint":"runtime/saved_real.json"}
