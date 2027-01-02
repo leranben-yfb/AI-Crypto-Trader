@@ -58,10 +58,12 @@ def _asof_trend(bars: list[Bar], candle_close: int, step: int) -> str | None:
     return result["trend"] if result.get("status")=="OK" else None
 
 
-def _state(sim: PaperSimulator, *, activated_after: int, active: dict | None,
+def _state(sim: PaperSimulator, *, activated_after: int,
+           activated_at_unix: int, active: dict | None,
            pending: dict | None, queued_stops: list[dict], policy: str) -> str:
     return json.dumps({"schema":SCHEMA,"sim":json.loads(_dump(sim)),
                        "activated_after_bar_start":activated_after,
+                       "activation_observed_unix":activated_at_unix,
                        "active_shadow":active,"pending_signal":pending,
                        "queued_stops":queued_stops,
                        "policy":policy,"policy_source_sha256":POLICY_SOURCE_SHA256},sort_keys=True)
@@ -85,6 +87,10 @@ def _read(raw: str, *, expected_policy: str | None=None):
     activation=data.get("activated_after_bar_start")
     if type(activation) is not int or activation<0 or activation%900:
         raise ValueError("Invalid immutable adaptive activation boundary")
+    began=data.get("activation_observed_unix")
+    if (type(began) is not int or began<activation+900 or
+        began<0):
+        raise ValueError("Missing genuine adaptive cycle activation timestamp")
     changes=data.get("queued_stops",[])
     if not isinstance(changes,list) or (changes and sim.position is None):
         raise ValueError("Inconsistent pending adaptive stop amendments")
@@ -152,11 +158,13 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 sim.last_close=initial.close
                 activation=initial.start
                 db.execute("INSERT INTO adaptive_account(id,state) VALUES (1,?)",
-                    (_state(sim,activated_after=activation,active=None,
+                    (_state(sim,activated_after=activation,
+                            activated_at_unix=now_unix,active=None,
                             pending=None,queued_stops=[],policy=policy),))
                 _append(db,initial.start,"ACTIVATED",{
                     "mode":"ADAPTIVE_RESEARCH_ONLY","last_real_candle_start":initial.start,
                     "new_signals_only_after_bar_close":initial.start+900,
+                    "new_signals_only_after_actual_activation_unix":now_unix,
                     "no_historical_trades_fabricated":True})
                 db.execute("COMMIT")
                 return {"mode":"BTC_FORWARD_SIDE_BY_SIDE_PAPER_ONLY","policy":policy,
@@ -183,7 +191,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
             # genuinely seen after the first activation candle finished.
             activation_close=data["activated_after_bar_start"]+900
             observations=[e for e in events if (
-                e["observed_ts"]>=activation_close and
+                e["observed_ts"]>=data["activation_observed_unix"] and
                 int(e["bar_close_unix"])>=activation_close)]
             active=data["active_shadow"]
             pending=data["pending_signal"]
@@ -316,6 +324,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 watermark=candle.start
             db.execute("UPDATE adaptive_account SET state=? WHERE id=1",
                  (_state(sim,activated_after=data["activated_after_bar_start"],
+                         activated_at_unix=data["activation_observed_unix"],
                          active=active,pending=pending,queued_stops=queued_stops,policy=data["policy"]),))
             db.execute("COMMIT")
         except Exception:
