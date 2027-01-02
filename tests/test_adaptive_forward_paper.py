@@ -1,6 +1,7 @@
 """Prospective adaptive BTC simulated paper ledger, no retroactive P&L or orders."""
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -70,7 +71,7 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
             ledger_path=self.path,now_unix=(rows[-1]["start"]+900+60 if now is None else now))
 
     def raw(self):
-        with sqlite3.connect(str(self.path)) as db:
+        with closing(sqlite3.connect(str(self.path))) as db:
             state=json.loads(db.execute("SELECT state FROM adaptive_account WHERE id=1").fetchone()[0])
             events=[(k,json.loads(p)) for k,p in db.execute(
                 "SELECT kind,payload FROM adaptive_events ORDER BY id")]
