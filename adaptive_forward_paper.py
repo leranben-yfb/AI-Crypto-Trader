@@ -62,7 +62,7 @@ def _state(sim: PaperSimulator, *, activated_after: int, active: dict | None,
                        "activated_after_bar_start":activated_after,
                        "active_shadow":active,"pending_signal":pending,
                        "queued_stops":queued_stops,
-                       "policy":policy},sort_keys=True)
+                       "policy":policy,"policy_source_sha256":POLICY_SOURCE_SHA256},sort_keys=True)
 
 
 def _read(raw: str, *, expected_policy: str | None=None):
