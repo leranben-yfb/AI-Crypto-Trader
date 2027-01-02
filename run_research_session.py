@@ -40,6 +40,7 @@ def run_research_session(client, *, interval_seconds: int = 300,
                          archive_path: Path | None = None,
                          adaptive_shadow: bool = False,
                          adaptive_path: Path = Path('runtime/adaptive_paper_v1.sqlite'),
+                         fixed_control_path: Path = Path('runtime/paired_fixed_control_v1.sqlite'),
                          shadow_journal_path: Path = Path('runtime/shadow_decisions.json'),
                          sleep=time.sleep, emit=print,
                          clock=lambda: datetime.now(timezone.utc)) -> list[dict]:
@@ -104,6 +105,7 @@ def run_research_session(client, *, interval_seconds: int = 300,
                         load_history(Path(paper["market_history_checkpoint"])),
                         archive_path=archive_path)
                 adaptive = None
+                fixed_control = None
                 if adaptive_shadow:
                     stage = "adaptive_paper_sync"
                     # The original snapshot was already fetched and saved by
@@ -111,10 +113,16 @@ def run_research_session(client, *, interval_seconds: int = 300,
                     # exactly the same real saved data and genuine signal
                     # journal; it never connects to any trading endpoint.
                     saved = load_history(Path(paper["market_history_checkpoint"]))
+                    observed_signals=load_journal(shadow_journal_path)
+                    observation_time=int(clock().timestamp())
+                    fixed_control = advance_adaptive_forward(
+                        saved, observed_signals,
+                        ledger_path=fixed_control_path, starting_equity=equity,
+                        now_unix=observation_time,policy_mode="fixed")
                     adaptive = advance_adaptive_forward(
-                        saved, load_journal(shadow_journal_path),
+                        saved, observed_signals,
                         ledger_path=adaptive_path, starting_equity=equity,
-                        now_unix=int(clock().timestamp()))
+                        now_unix=observation_time,policy_mode="adaptive")
                 stage = "status_heartbeat"
                 count += 1
                 line = {
@@ -149,6 +157,9 @@ def run_research_session(client, *, interval_seconds: int = 300,
                     line["adaptive_paper_new_fills"] = adaptive["new_simulated_fills"]
                     line["adaptive_paper_processed_real_candles"] = adaptive["processed_real_15m_bars"]
                     line["adaptive_trade_authorized"] = False
+                    line["paired_fixed_control_equity_usd"] = fixed_control["paper_equity_usd"]
+                    line["paired_fixed_control_closed_trades"] = fixed_control["closed_trades"]
+                    line["paired_fixed_control_open_position"] = fixed_control["open_position"]
                 write_heartbeat(heartbeat_path, state="RUNNING", cycles=count)
                 emit(json.dumps(line, sort_keys=True), flush=True)
                 results.append(line)
@@ -181,6 +192,8 @@ def main() -> int:
     p.add_argument("--adaptive-shadow", action="store_true",
                    help="Start or resume independent forward-only adaptive research (NO orders)")
     p.add_argument("--adaptive-path",type=Path,default=Path("runtime/adaptive_paper_v1.sqlite"))
+    p.add_argument("--fixed-control-path",type=Path,
+                   default=Path("runtime/paired_fixed_control_v1.sqlite"))
     args = p.parse_args()
     if not args.key_file.is_file():
         p.error("Read-only credential JSON not found")
@@ -192,7 +205,8 @@ def main() -> int:
                              max_cycles=args.max_cycles, days=args.days,
                              equity=args.equity, archive_path=args.archive,
                              adaptive_shadow=args.adaptive_shadow,
-                             adaptive_path=args.adaptive_path)
+                             adaptive_path=args.adaptive_path,
+                             fixed_control_path=args.fixed_control_path)
         print("ELMS research session stopped normally. No Coinbase orders sent.", flush=True)
         return 0
     except KeyboardInterrupt:
