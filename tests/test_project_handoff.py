@@ -56,6 +56,20 @@ class NewChatHandoffTests(unittest.TestCase):
         self.assertIn("paired_fixed_control_v1.sqlite",(
             ROOT/"run_research_session.py").read_text(encoding="utf-8"))
 
+    def test_public_futures_stream_has_separate_keyless_windows_launchers(self):
+        flow=(ROOT/"ELMS-OrderFlow.cmd").read_text(encoding="utf-8").lower()
+        status=(ROOT/"ELMS-OrderFlow-Status.cmd").read_text(encoding="utf-8").lower()
+        self.assertIn("run_live_futures_flow.py",flow)
+        self.assertIn("run_orderflow_status.py",status)
+        for script in (flow,status):
+            for private in ("cbone","cdp_api_key","secret","jwt",
+                            "create_order","run_research_session.py"):
+                self.assertNotIn(private,script)
+        self.assertIn("websocket-client",flow)
+        self.assertIn("futures_flow_samples.sqlite",(
+            ROOT/"run_live_futures_flow.py").read_text(encoding="utf-8"))
+        self.assertTrue((ROOT/"docs/LIVE_FUTURES_ORDERFLOW.md").is_file())
+
     def test_documented_next_step_commands_are_present_and_read_only(self):
         for name in ("run_operator_status.py","run_paper_trade_review.py",
                      "paper_trade_review.py","ELMS-Status.cmd","ELMS-Trades.cmd",
