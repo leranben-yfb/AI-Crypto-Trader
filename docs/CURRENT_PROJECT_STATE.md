@@ -1,6 +1,6 @@
 # ELMS Crypto Trader — current project state and new-chat handoff
 
-**Last human-provided local status:** January 1, 2027, approximately 9:29 PM Eastern. **This is a historical snapshot, NOT a live data feed.** The local Windows collector and private SQLite/JSON files cannot be read from GitHub. For fresh facts ask the owner for a new `ELMS-Status.cmd` output rather than inventing observations.
+**Last human-provided local status:** January 2, 2027, approximately 8:11 AM Eastern, followed by successfully logged 8:08 AM ET monitor scan and local details of the second hypothetical short. **This is a historical snapshot, NOT a live data feed.** The local Windows collector and private SQLite/JSON files cannot be read from GitHub. For fresh facts ask the owner for a new `ELMS-Status.cmd` output rather than inventing observations.
 
 **Canonical repository:** `leranben-yfb/AI-Crypto-Trader`  
 **Development branch:** `feature/coinbase-readonly-foundation`  
@@ -19,26 +19,27 @@ Separate **`BTC_PULLBACK_RECLAIM_RESEARCH_0.1`** is a historical/offline-only ch
 
 ## 2. Most recent owner-observed evidence (snapshot, not live)
 
-On January 1, 2027, the owner reported the following `ELMS-Status.cmd` values:
+On January 2, 2027, the owner reported the following `ELMS-Status.cmd` values:
 
 | Metric | Last owner-reported value |
 | --- | ---: |
-| All-time genuinely observed 15m decisions | **125** |
-| Same-code genuinely observed 15m decisions | **107** |
-| Current-code consecutive observations | **107** |
-| All-time recorded `WATCH_SHORT` signals | **11** |
+| All-time genuinely observed 15m decisions | **168** |
+| Same-code genuinely observed 15m decisions | **150** |
+| Current-code consecutive observations | **150** |
+| All-time recorded `WATCH_SHORT` signals | **30** |
 | Recorded `WATCH_LONG` signals | **0** |
-| Actually observed finalized funding hours | **32** |
+| Actually observed finalized funding hours | **43** |
 | All-time missing 15m observation periods | **8** |
 | Completed simulated forward trades | **1** |
 | Completed current-code simulated trades | **1** |
 | Hypothetical modeled realized closed P&L | **+$15.215726839157100** |
 | Status at time of inspection | `STALE_HEARTBEAT` but paper checkpoint `UP_TO_DATE` |
 | Research readiness | `INSUFFICIENT_FORWARD_EVIDENCE` |
+| Current paper position | **Open**; second hypothetical short, 2 contracts |
 
 **Heartbeat caveat:** The previous default staleness threshold was 180 seconds even though the primary monitor scans every 300 seconds, so the prior `STALE_HEARTBEAT` result could be a normal between-scans false alarm. The repository has since corrected the reader to 720 seconds. Neither a fresh heartbeat nor an up-to-date paper candle independently proves the process is alive.
 
-The owner independently noticed a BTC short opportunity the same day. The model also produced 11 observed `WATCH_SHORT` decisions, but these were not necessarily 11 different independent opportunities. Exactly **one** simulated short round trip was completed and reconciled.
+The owner independently noticed a BTC short opportunity. The model subsequently produced 30 cumulative observed `WATCH_SHORT` decisions, but these are NOT necessarily 30 different opportunities. Exactly **one** simulated short round trip has completed and reconciled; a **second short is OPEN**. The latest Jan 2 monitor scans 442–445 (12:53–13:08 UTC) confirmed that the paper account had an open position and continued processing candles/funding. During scan 445 the 4h/1h/1d trends were BEAR and the 15m trend was MIXED; the current *new-entry* signal was FLAT even though the previously opened hypothetical short remained in place. The archive reported **4 historic missing 15m candles**, the funding journal **1 unobserved hour**; these must not be imputed.
 
 From the owner's local paper event log (reported to ChatGPT, **not fetched from a connected exchange account**):
 
@@ -55,6 +56,23 @@ From the owner's local paper event log (reported to ChatGPT, **not fetched from 
 | Modeled entry / exit fee | **$0.9819088 / $0.9647464179429** |
 | Modeled closed net P&L | **+$15.215726839157100** |
 | Initial notional / $10,000 reference equity | About **$981.91 / 9.82% effective notional exposure** |
+
+### Second BTC hypothetical short — most recent locally observed OPEN position (Jan 2, 2027)
+
+The owner later provided a second saved INTENT and ENTRY (NO EXIT recorded in that pasted event log). This position must not be counted as a second completed or profitable trade:
+
+| Event | Saved hypothetical value |
+| --- | --- |
+| Direction | SHORT |
+| Entry | **2 contracts** = 0.02 BTC, simulated fill **$47,101.43750** |
+| Initial short notional | **$942.0287500** (~9.42% of $10,000 reference equity) |
+| Proposed stop | **$48,054.464290** (fixed in original live paper simulator) |
+| Proposed target | **$45,176.071420** (fixed in original live paper simulator) |
+| Modeled entry fee | **$0.9420287500** |
+| Exit | **NOT OBSERVED** in the owner's latest paper events |
+| Latest monitor equity | **$10,016.802448089157100** at scan 445 (not a closed-trade profit) |
+
+The owner now requests **continuous adaptive risk evaluation**: tightening stops, price break-even, ATR trailing, order-book depth and directional flow. A shadow research primitive exists in `dynamic_exit_shadow.py`, but it is **NOT deployed to the foreground monitor or active paper ledger**, not a persistent service, and not a validated futures level2 subscriber. See [DYNAMIC_RISK_RESEARCH.md](DYNAMIC_RISK_RESEARCH.md). **The current open short's original stop/target are NOT auto-adjusted**.
 
 **Crucial interpretation:** timestamps in the simulator are **15-minute candle starts**, NOT actual intrabar execution timestamps. Entry/exit and stops are bar-based estimates, not Coinbase orders. No actual margin deposit, leverage, maintenance/liquidation risk, financing/funding cash postings, order book execution, or guaranteed protective stop has been verified. The initial 9.82% ratio is *not actual exchange leverage*. One profitable trade is **not** sufficient evidence of an edge; the 100% paper win rate is simply 1 winner out of 1 closed trade.
 
@@ -97,6 +115,9 @@ Even reaching 30 closed trades would be insufficient by itself for a statistical
 ## 6. Priority roadmap
 
 **Now, without touching the running process:**
+- [x] Implement standalone, disconnected BTC dynamic risk/exit shadow rule engine and deterministic tests (research-only, no active integration).
+- [ ] Make adaptive exit shadow forward-persistent and restart-idempotent without changing the original fixed-stop paper account.
+- [ ] Verify public futures level2 and trade-flow coverage for exact US futures contract and build integrity/freshness checks before consuming order-book imbalances.
 - [x] Paper fill-level trade review, with direction, candles, stop/target, fees, notional, modeled returns and limitations.
 - [x] Correct heartbeat default to reflect 5-minute research scans.
 - [x] Persist a canonical cross-chat development handoff with the last owner-provided results, active branch and local-vs-repo boundary.
@@ -110,7 +131,7 @@ Even reaching 30 closed trades would be insufficient by itself for a statistical
 
 ## 7. Safe new-chat handoff checklist
 
-In a new chat, say: **"Continue ELMS AI Crypto Trader from `leranben-yfb/AI-Crypto-Trader`, branch `feature/coinbase-readonly-foundation`. Read `docs/CURRENT_PROJECT_STATE.md` and the open draft PR #1. Keep Coinbase orders disabled, leave the foreground monitor untouched, inspect latest GitHub Actions, and continue code development with tests."**
+In a new chat, say: **"Continue ELMS AI Crypto Trader from `leranben-yfb/AI-Crypto-Trader`, branch `feature/coinbase-readonly-foundation`. Read `docs/CURRENT_PROJECT_STATE.md`, `docs/DYNAMIC_RISK_RESEARCH.md`, and the open draft PR #1. Keep Coinbase orders disabled, leave the foreground monitor untouched, inspect latest GitHub Actions, and continue building forward-persistent adaptive risk shadow analysis with tests."**
 
 The new assistant should fetch this document AND current source files using GitHub tools, inspect latest CI and changed branch files, and not assume the manually reported 125 decisions / 1 closed paper short are still current. Ask for a fresh status only when necessary for a specific local-runtime inference. Never request private keys or ask the owner to publish `runtime/` files to GitHub.
 
