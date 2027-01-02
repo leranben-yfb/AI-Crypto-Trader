@@ -1,0 +1,248 @@
+"""Restart-safe forward-only adaptive BTC paper account, entirely separate from baseline.
+
+The first launch checkpoints the most recent genuinely completed 15m candle and
+does NOT backfill old positions, decisions or profit. All later account state,
+entry/exit fills, tightened stops, and event log share one SQLite transaction.
+An OHLC candle's PRIOR stop/target executes BEFORE a newly computed trailing
+stop may become effective at the NEXT 15m candle. Nothing places exchange orders.
+"""
+from __future__ import annotations
+import json
+import sqlite3
+from pathlib import Path
+from decimal import Decimal
+from datetime import datetime,timezone
+
+from crypto_market import Bar
+from crypto_risk import size_contracts
+from dynamic_exit_shadow import DynamicExitShadow
+from historical_backtest import decode
+from paper_simulator import PaperOrder, PaperSimulator
+from persistent_paper import _dump, _load
+from shadow_paper_replay import observed_signals
+
+D=Decimal
+SCHEMA=1
+
+
+def atr14(bars: list[Bar], current_index: int) -> Decimal | None:
+    """Only the current and PRIOR genuine, contiguous closed 15m bars."""
+    if current_index < 14:
+        return None
+    eligible=bars[current_index-14:current_index+1]
+    if any(b.start-a.start!=900 for a,b in zip(eligible,eligible[1:])):
+        return None
+    returns=[max(x.high-x.low,abs(x.high-prev.close),abs(x.low-prev.close))
+             for prev,x in zip(eligible,eligible[1:])]
+    return sum(returns,D(0))/D(14)
+
+
+def _state(sim: PaperSimulator, *, activated_after: int, active: dict | None,
+           pending: dict | None, policy: str) -> str:
+    return json.dumps({"schema":SCHEMA,"sim":json.loads(_dump(sim)),
+                       "activated_after_bar_start":activated_after,
+                       "active_shadow":active,"pending_signal":pending,
+                       "policy":policy},sort_keys=True)
+
+
+def _read(raw: str):
+    data=json.loads(raw)
+    if data.get("schema")!=SCHEMA or data.get("policy")!="BTC_ADAPTIVE_15M_SHADOW_V1":
+        raise ValueError("Unknown or mismatched adaptive paper state")
+    sim,eligible=_load(json.dumps(data["sim"]))
+    if eligible is not None:
+        raise ValueError("Unexpected adaptive pending eligibility")
+    if bool(data.get("active_shadow")) != (sim.position is not None):
+        raise ValueError("Adaptive position metadata inconsistent")
+    if bool(data.get("pending_signal")) != (sim.pending is not None):
+        raise ValueError("Adaptive pending signal metadata inconsistent")
+    activation=data.get("activated_after_bar_start")
+    if type(activation) is not int or activation<0 or activation%900:
+        raise ValueError("Invalid immutable adaptive activation boundary")
+    return data,sim
+
+
+def _open_database(path: Path):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    db=sqlite3.connect(str(path),isolation_level=None,timeout=5)
+    db.execute("PRAGMA busy_timeout=5000")
+    db.execute("PRAGMA synchronous=FULL")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE IF NOT EXISTS adaptive_account(id INTEGER PRIMARY KEY CHECK(id=1),state TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS adaptive_events(id INTEGER PRIMARY KEY AUTOINCREMENT,bar_start INTEGER NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL)")
+    return db
+
+
+def _append(db, start, kind, item):
+    db.execute("INSERT INTO adaptive_events(bar_start,kind,payload) VALUES (?,?,?)",
+               (start,kind,json.dumps(item,sort_keys=True)))
+
+
+def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
+                             starting_equity: str="10000",
+                             now_unix: int | None=None) -> dict:
+    """Process the next real bars for a separate adaptive sim (no retroactive trades).
+
+    A missing execution candle raises before any write except the very first
+    activation; later recovery requires manual inspection, never fake OHLC.
+    Historical signals are filtered against the immutable activation boundary.
+    """
+    if now_unix is None:
+        now_unix=int(datetime.now(timezone.utc).timestamp())
+    if type(now_unix) is not int or now_unix<=0:
+        raise ValueError("Invalid adaptive inspection time")
+    bars=decode(history)["15m"]
+    if not bars or bars[-1].start+900>now_unix:
+        raise ValueError("No actually completed adaptive research candle")
+    events,_=observed_signals(journal)
+    path=Path(ledger_path)
+    db=_open_database(path)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            row=db.execute("SELECT state FROM adaptive_account WHERE id=1").fetchone()
+            if row is None:
+                # A clean, explicitly new forward cycle begins at the most
+                # recent real bar, never at the oldest downloaded bar.
+                sim=PaperSimulator(starting_equity=starting_equity)
+                initial=bars[-1]
+                sim.last_bar_start=initial.start
+                sim.last_close=initial.close
+                activation=initial.start
+                db.execute("INSERT INTO adaptive_account(id,state) VALUES (1,?)",
+                    (_state(sim,activated_after=activation,active=None,
+                            pending=None,policy="BTC_ADAPTIVE_15M_SHADOW_V1"),))
+                _append(db,initial.start,"ACTIVATED",{
+                    "mode":"ADAPTIVE_RESEARCH_ONLY","last_real_candle_start":initial.start,
+                    "new_signals_only_after_bar_close":initial.start+900,
+                    "no_historical_trades_fabricated":True})
+                db.execute("COMMIT")
+                return {"mode":"BTC_FORWARD_ADAPTIVE_PAPER_ONLY",
+                        "status":"ACTIVATED_FROM_LATEST_REAL_CANDLE",
+                        "trade_authorized":False,
+                        "activation_candle_start":activation,
+                        "processed_real_15m_bars":0,
+                        "new_simulated_fills":0,"adjustments":0,
+                        "open_position":False,"closed_trades":0,
+                        "paper_equity_usd":str(sim.equity()),"current_stop":None}
+            data,sim=_read(row[0])
+            if sim.starting_equity!=D(str(starting_equity)):
+                raise ValueError("Cannot change adaptive paper starting cash")
+            watermark=sim.last_bar_start
+            if watermark is None or bars[-1].start<watermark:
+                raise ValueError("Historical source does not reach adaptive watermark")
+            newer=[(i,b) for i,b in enumerate(bars) if b.start>watermark]
+            previous=watermark
+            for _,b in newer:
+                if b.start!=previous+900:
+                    raise ValueError("Missing adaptive execution candle; manual inspection, no synthetic fill")
+                previous=b.start
+            # Reject stale observed records and legacy bars. Signals must be
+            # genuinely seen after the first activation candle finished.
+            activation_close=data["activated_after_bar_start"]+900
+            observations=[e for e in events if (
+                e["observed_ts"]>=activation_close and
+                int(e["bar_close_unix"])>=activation_close)]
+            active=data["active_shadow"]
+            pending=data["pending_signal"]
+            new_fills=0
+            adjustments=0
+            processed=0
+            for i,candle in newer:
+                # Queued intent is eligible only on a bar opening after the
+                # actual timely observation. Never queue an already processed
+                # or late entry. Only one exposure can exist at once.
+                candidates=[e for e in observations if (
+                    watermark<e["observed_ts"]<=candle.start and
+                    e["action"] in ("WATCH_LONG","WATCH_SHORT") and
+                    int(e["bar_close_unix"])+900>e["observed_ts"] and
+                    candle.start<=int(e["bar_close_unix"])+1800)]
+                # Enqueue earliest eligible WATCH only if truly flat.
+                if sim.position is None and sim.pending is None and candidates:
+                    item=candidates[0]
+                    setup=item.get("hypothetical_setup") or {}
+                    if all(key in setup for key in (
+                        "reference_price","hypothetical_stop","hypothetical_target")):
+                        sized=size_contracts(equity=str(sim.equity()),
+                            entry=setup["reference_price"],stop=setup["hypothetical_stop"])
+                        if sized["can_size"]:
+                            side="LONG" if item["action"]=="WATCH_LONG" else "SHORT"
+                            sim.enqueue(PaperOrder(side,sized["contracts"],
+                                D(str(setup["hypothetical_stop"])),
+                                D(str(setup["hypothetical_target"]))))
+                            pending={"signal_close":int(item["bar_close_unix"]),
+                                     "observed_ts":item["observed_ts"],
+                                     "source_sha256":item.get("research_source_sha256"),
+                                     "model":item.get("model"),"side":side}
+                            _append(db,candle.start,"INTENT",{
+                                **pending,"contracts":sized["contracts"],
+                                "initial_stop":str(sim.pending.stop),
+                                "initial_target":str(sim.pending.target)})
+                # Preserve all paper simulator rules (stop-first, adverse gap,
+                # fees). Do not touch the baseline paper account.
+                old_pos=sim.position
+                previous_active=active
+                fills=sim.advance(candle)
+                processed+=1
+                for fill in fills:
+                    _append(db,candle.start,fill["type"],fill)
+                    new_fills+=1
+                    if fill["type"]=="ENTRY":
+                        if pending is None:
+                            raise ValueError("Adaptive entry lacks observed signal")
+                        active={"original_stop":str(sim.position.stop),
+                                "best_favorable_price":str(sim.position.entry_price),
+                                "entry_signal":pending}
+                        pending=None
+                    elif fill["type"]=="SKIPPED":
+                        pending=None
+                    elif fill["type"]=="EXIT":
+                        active=None
+                if sim.position is not None:
+                    if active is None:
+                        raise ValueError("Unattributed adaptive paper exposure")
+                    p=sim.position
+                    original=D(active["original_stop"])
+                    shadow=DynamicExitShadow(side=p.side,entry=str(p.entry_price),
+                        stop=str(original),target=str(p.target),contracts=p.contracts,
+                        entry_bar_start=candle.start,contract_btc=str(sim.unit),
+                        fee_rate=str(sim.fee),slippage_bps=str(sim.slippage*10000))
+                    # Restore causally saved initial risk and best price.
+                    shadow.stop=p.stop
+                    shadow.best_favorable_price=D(active["best_favorable_price"])
+                    reading=atr14(bars,i)
+                    check=shadow.on_bar(candle,atr=str(reading) if reading is not None else None)
+                    if check["status"]!="SHADOW_POSITION_OPEN":
+                        raise ValueError("Baseline/adaptive stop outcome mismatch")
+                    active["best_favorable_price"]=str(shadow.best_favorable_price)
+                    if shadow.stop!=p.stop:
+                        _append(db,candle.start,"STOP_TIGHTENED",{
+                            "side":p.side,"old_stop":str(p.stop),
+                            "new_stop":str(shadow.stop),
+                            "effective_next_candle_start":candle.start+900,
+                            "rule_reasons":check["reasons"],
+                            "observed_at_bar_close":candle.start+900,
+                            "trade_authorized":False})
+                        p.stop=shadow.stop
+                        adjustments+=1
+                watermark=candle.start
+            db.execute("UPDATE adaptive_account SET state=? WHERE id=1",
+                 (_state(sim,activated_after=data["activated_after_bar_start"],
+                         active=active,pending=pending,policy=data["policy"]),))
+            db.execute("COMMIT")
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        return {"mode":"BTC_FORWARD_ADAPTIVE_PAPER_ONLY",
+                "status":"FORWARD_SIMULATION_ONLY","trade_authorized":False,
+                "activation_candle_start":data["activated_after_bar_start"],
+                "processed_real_15m_bars":processed,
+                "new_simulated_fills":new_fills,"adjustments":adjustments,
+                "open_position":sim.position is not None,
+                "closed_trades":len(sim.trades),
+                "paper_equity_usd":str(sim.equity()),
+                "current_stop":str(sim.position.stop) if sim.position else None,
+                "pending_entry":sim.pending is not None}
+    finally:
+        db.close()
