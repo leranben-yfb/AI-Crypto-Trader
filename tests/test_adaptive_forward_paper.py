@@ -190,6 +190,20 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         self.assertEqual(len(exits),1)
         self.assertEqual(exits[0]["reason"],"STOP")
 
+    def test_adaptive_research_source_change_refuses_silent_policy_migration(self):
+        self.run_cycle(bars(last=19))
+        with closing(sqlite3.connect(self.path)) as db:
+            raw=db.execute("SELECT state FROM adaptive_account WHERE id=1").fetchone()[0]
+            state=json.loads(raw)
+            state["policy_source_sha256"]="0"*64
+            db.execute("UPDATE adaptive_account SET state=? WHERE id=1",
+                       (json.dumps(state),))
+            db.commit()
+        with self.assertRaisesRegex(ValueError,"policy code changed"):
+            self.run_cycle(bars(last=20),journal())
+        with self.assertRaisesRegex(ValueError,"policy code changed"):
+            inspect_adaptive(self.path)
+
     def test_no_broker_adapter_and_only_private_adaptive_ledger(self):
         import adaptive_forward_paper as mod
         self.assertFalse(hasattr(mod,"RESTClient"))
