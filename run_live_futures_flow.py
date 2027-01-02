@@ -37,7 +37,12 @@ DEFAULT_SAMPLES=Path("runtime/futures_flow_samples.sqlite")
 def subscribe_messages(product_id: str=PRODUCT_ID) -> tuple[dict,...]:
     if product_id!=PRODUCT_ID:
         raise ValueError("Only exact research BTC US futures product may be subscribed")
-    return tuple({"type":"subscribe","product_ids":[product_id],"channel":channel}
+    # Coinbase's heartbeats channel is connection-wide. Its documented
+    # example omits product_ids and the official SDK subscribes with [].
+    # Only market-bearing channels request the EXACT BTC futures contract.
+    return tuple(({"type":"subscribe","channel":"heartbeats"}
+                  if channel=="heartbeats" else
+                  {"type":"subscribe","product_ids":[product_id],"channel":channel})
                  for channel in CHANNELS)
 
 
