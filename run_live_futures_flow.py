@@ -15,15 +15,18 @@ import argparse
 import json
 import os
 import time
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
 from crypto_market import PRODUCT_ID
-from live_futures_flow_research import FuturesFlowResearch
+from live_futures_flow_research import FuturesFlowResearch, summarize_position_flow_risk
+from adaptive_status import inspect_adaptive
 
 PUBLIC_HOST="wss://advanced-trade-ws.coinbase.com"
 CHANNELS=("level2","market_trades","heartbeats")
 DEFAULT_STATUS=Path("runtime/futures_flow_status.json")
+DEFAULT_PAPER=Path("runtime/adaptive_paper_v1.sqlite")
 
 
 def subscribe_messages(product_id: str=PRODUCT_ID) -> tuple[dict,...]:
@@ -51,9 +54,21 @@ def save_status(path: Path, record: dict) -> None:
 
 
 def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
-            connection: int, observations: int, last_error_code=None) -> dict:
+            connection: int, observations: int, last_error_code=None,
+            paper_ledger: Path=DEFAULT_PAPER) -> dict:
     report=state.inspect(now=clock())
+    try:
+        position=inspect_adaptive(paper_ledger)
+        position_risk=summarize_position_flow_risk(report,position)
+    except (ValueError,KeyError,TypeError,sqlite3.Error,OSError):
+        # The 15m paper updater can be committing simultaneously. Never
+        # let a local inspection failure authorize or halt live data research.
+        position_risk={"mode":"PAPER_POSITION_LIVE_FLOW_ALERTS_ONLY",
+                       "status":"LOCAL_PAPER_POSITION_READ_UNAVAILABLE",
+                       "trade_authorized":False,"stop_adjustment_authorized":False,
+                       "risk_flags":["PAPER_STATE_UNVERIFIED"]}
     return {**report,
+            "open_paper_position_flow_risk":position_risk,
             "stream_state":stream_state,
             "session_connection_attempts":connection,
             "processed_public_ws_envelopes":observations,
@@ -63,6 +78,7 @@ def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
 
 
 def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
+                     paper_ledger: Path=DEFAULT_PAPER,
                      product_id: str=PRODUCT_ID,
                      max_sessions: int | None=None,
                      max_messages: int | None=None,
@@ -106,7 +122,8 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
         nonlocal last_emit,last_record
         result=_status(state,clock=clock,stream_state=status,
                        connection=sessions,observations=messages,
-                       last_error_code=last_error)
+                       last_error_code=last_error,
+                       paper_ledger=paper_ledger)
         save_status(status_path,result)
         last_record=result
         last_emit=clock()
@@ -182,6 +199,7 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
 def main() -> int:
     parser=argparse.ArgumentParser(description="ELMS public futures streaming book risk research ONLY")
     parser.add_argument("--status-path",type=Path,default=DEFAULT_STATUS)
+    parser.add_argument("--paper-ledger",type=Path,default=DEFAULT_PAPER)
     parser.add_argument("--max-sessions",type=int,default=None)
     parser.add_argument("--max-messages",type=int,default=None)
     args=parser.parse_args()
@@ -189,6 +207,7 @@ def main() -> int:
     print("Product:",PRODUCT_ID,"Public endpoint:",PUBLIC_HOST,flush=True)
     try:
         supervise_stream(status_path=args.status_path,
+                         paper_ledger=args.paper_ledger,
                          max_sessions=args.max_sessions,max_messages=args.max_messages)
     except KeyboardInterrupt:
         print("Public read-only stream stopped by operator.",flush=True)
