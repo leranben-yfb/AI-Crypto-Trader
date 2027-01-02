@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from adaptive_forward_paper import advance_adaptive_forward
+from adaptive_status import inspect_adaptive
 from crypto_market import PRODUCT_ID
 
 
@@ -76,6 +77,30 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
             events=[(k,json.loads(p)) for k,p in db.execute(
                 "SELECT kind,payload FROM adaptive_events ORDER BY id")]
         return state,events
+
+    def test_new_adaptive_status_reads_without_creating_or_modifying_account(self):
+        blank=inspect_adaptive(self.path)
+        self.assertEqual(blank["status"],"NOT_ACTIVATED")
+        self.assertFalse(self.path.exists())
+        self.run_cycle(bars(last=19))
+        before=self.raw()
+        r=inspect_adaptive(self.path)
+        self.assertEqual(r["status"],"FORWARD_ADAPTIVE_RESEARCH_ACTIVE")
+        self.assertEqual(r["closed_simulated_trades"],0)
+        self.assertFalse(r["open_simulated_position"])
+        self.assertFalse(r["trade_authorized"])
+        self.assertEqual(self.raw(),before)
+
+    def test_status_shows_future_stop_separately_from_effective_stop(self):
+        self.run_cycle(bars(last=19))
+        s=journal()
+        self.run_cycle(bars(last=20),s)
+        self.run_cycle(bars(last=21,entry_open=21),s)
+        current=inspect_adaptive(self.path)
+        self.assertTrue(current["open_simulated_position"])
+        self.assertEqual(current["effective_stop"],"110")
+        self.assertIsNotNone(current["future_proposed_stop"])
+        self.assertEqual(current["pending_protective_changes"],1)
 
     def test_first_launch_starts_at_latest_real_closed_candle_no_backfill(self):
         r=self.run_cycle(bars(last=19),journal(signal_close=15*900,seen=15*900+10))
