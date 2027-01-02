@@ -159,6 +159,28 @@ class FlowResearchTests(unittest.TestCase):
         self.assertEqual(result["status"],"NO_TRUSTED_LIVE_FUTURES_DEPTH")
         self.assertFalse(result["contract_book_confirmed_this_connection"])
 
+    def test_websocket_client_custom_exception_is_sanitized_and_retried(self):
+        SocketClosed=type("WebSocketConnectionClosedException",(Exception,),{})
+        class Socket:
+            def send(self, message):
+                pass
+            def recv(self):
+                raise SocketClosed("wss://site.example/?private=DO_NOT_LEAK")
+            def close(self):
+                pass
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"public_status.json"
+            result=supervise_stream(status_path=path,
+                samples_path=Path(directory)/"public_samples.sqlite",
+                max_sessions=1,connect=lambda:Socket(),clock=lambda:T,
+                emit=lambda *a,**kw:None)
+            text=path.read_text(encoding="utf-8")
+        self.assertEqual(result["stream_state"],"PUBLIC_FUTURES_PROBE_COMPLETED")
+        self.assertEqual(result["status"],"NO_TRUSTED_LIVE_FUTURES_DEPTH")
+        self.assertNotIn("DO_NOT_LEAK",text)
+        self.assertEqual(result["last_error_code"],"SOCKET_CLOSED")
+        self.assertEqual(result["last_sanitized_failure"]["error_stage"],"RECEIVE")
+
     def test_open_short_gets_descriptive_adverse_flow_warning_not_stop_command(self):
         position={"mode":"ADAPTIVE_BTC_RESEARCH_STATUS_ONLY",
                   "open_simulated_position":True,"side":"SHORT"}
