@@ -22,11 +22,13 @@ from pathlib import Path
 from crypto_market import PRODUCT_ID
 from live_futures_flow_research import FuturesFlowResearch, summarize_position_flow_risk
 from adaptive_status import inspect_adaptive
+from live_flow_sample_archive import append_market_research_sample
 
 PUBLIC_HOST="wss://advanced-trade-ws.coinbase.com"
 CHANNELS=("level2","market_trades","heartbeats")
 DEFAULT_STATUS=Path("runtime/futures_flow_status.json")
 DEFAULT_PAPER=Path("runtime/adaptive_paper_v1.sqlite")
+DEFAULT_SAMPLES=Path("runtime/futures_flow_samples.sqlite")
 
 
 def subscribe_messages(product_id: str=PRODUCT_ID) -> tuple[dict,...]:
@@ -79,6 +81,7 @@ def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
 
 def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
                      paper_ledger: Path=DEFAULT_PAPER,
+                     samples_path: Path | None=DEFAULT_SAMPLES,
                      product_id: str=PRODUCT_ID,
                      max_sessions: int | None=None,
                      max_messages: int | None=None,
@@ -125,6 +128,8 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
                        last_error_code=last_error,
                        paper_ledger=paper_ledger)
         save_status(status_path,result)
+        if samples_path is not None:
+            append_market_research_sample(samples_path,result)
         last_record=result
         last_emit=clock()
         emit(json.dumps(result,sort_keys=True),flush=True)
@@ -181,7 +186,7 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
         except KeyboardInterrupt:
             publish("STOPPED_BY_OPERATOR")
             raise
-        except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError):
+        except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError,sqlite3.Error):
             last_error="UNVERIFIED_PUBLIC_WS_STREAM_FAILURE"
             # Drop all previously accepted quotes/trades as soon as the feed
             # fails. Never publish a stale book as if still independently
@@ -204,6 +209,7 @@ def main() -> int:
     parser=argparse.ArgumentParser(description="ELMS public futures streaming book risk research ONLY")
     parser.add_argument("--status-path",type=Path,default=DEFAULT_STATUS)
     parser.add_argument("--paper-ledger",type=Path,default=DEFAULT_PAPER)
+    parser.add_argument("--samples-path",type=Path,default=DEFAULT_SAMPLES)
     parser.add_argument("--max-sessions",type=int,default=None)
     parser.add_argument("--max-messages",type=int,default=None)
     args=parser.parse_args()
@@ -212,6 +218,7 @@ def main() -> int:
     try:
         supervise_stream(status_path=args.status_path,
                          paper_ledger=args.paper_ledger,
+                         samples_path=args.samples_path,
                          max_sessions=args.max_sessions,max_messages=args.max_messages)
     except KeyboardInterrupt:
         print("Public read-only stream stopped by operator.",flush=True)
