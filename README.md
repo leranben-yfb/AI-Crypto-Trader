@@ -6,6 +6,14 @@
 **Active development:** `feature/coinbase-readonly-foundation`, [draft PR #1](https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1).  
 **Canonical current state / cross-chat handoff:** [docs/CURRENT_PROJECT_STATE.md](docs/CURRENT_PROJECT_STATE.md) — this is the first place to read before continuing development.
 
+### Next research capability: continuous PUBLIC BTC futures order-book / tape streaming
+
+**January 2, 2027: An independent, genuinely network-connected READ-ONLY WebSocket collector is now implemented in `run_live_futures_flow.py`.** It subscribes to public Coinbase Advanced Trade `level2`, `market_trades` and `heartbeats`, requiring a properly sequenced and fresh full snapshot **explicitly for `BIP-20DEC30-CDE`** before showing same-contract futures risk metrics. It never substitutes spot BTC-USD. It continuously processes every received frame, samples depth/spread/aggressor risk approximately every 5 seconds, records a bounded sanitized local status and append-only public market samples, and cross-references the open *hypothetical adaptive paper position* **read-only** to flag adverse flow or data-quality deterioration.
+
+The existing running `ELMS-Monitor.cmd` is **not interrupted** and continues its paper management based on completed 15m OHLC. The public stream runs in a separate supervised foreground window opened with **`ELMS-OrderFlow.cmd`** after the owner updates the local checkout. Inspect it via **`ELMS-OrderFlow-Status.cmd`** or the standard `ELMS-Status.cmd`. The code is committed, but **actual futures level2 availability has NOT been verified on the user's PC yet**, and a public WebSocket connection is not proof of a supported contract-specific book. `docs/LIVE_FUTURES_ORDERFLOW.md` contains rollout details, failure statuses and limitations.
+
+**Order-book risk alerts do NOT yet adjust simulated stops or authorize real futures orders.** Contract mapping, market-data continuity, causal fill studies, partial fills and margin/stop implementation must be validated before any risk-reducing intrabar paper execution experiments; the 15m adaptive model is separate. No Coinbase credentials or trade privileges are supplied to the public stream.
+
 ### Current rollout: forward adaptive BTC risk test
 
 **January 2, 2027: a genuine forward-only dynamic stop research cycle is now integrated and enabled in the Windows launchers.** The original historical fixed-stop account is preserved. Two **new, independent, identically activated $10,000 hypothetical test accounts** collect future genuine observed entry signals: one adaptive break-even/ATR trailing stop and one matching static control. On newly completed 15m bars, adaptive risk is reevaluated and any proposed stop tightening takes effect only on a **future** candle opening after the proposal was actually observed. No retroactive trades or fills are made. Trading strategies have NOT been proven profitable and real Coinbase order placement remains disabled.
