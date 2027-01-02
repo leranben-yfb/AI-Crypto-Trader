@@ -6,6 +6,10 @@ Coinbase's official Advanced Trade WebSocket documentation lists public `level2`
 
 Official source: https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/guides/websocket and US derivatives https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/guides/futures .
 
+## Independent same-contract REST depth confirmation (January 2, 2027)
+
+A read-only Coinbase market-data lookup returned a **genuine 5-level order book for `BIP-20DEC30-CDE`** at **2027-01-02 14:22:04.442 UTC**; the public market quote showed best bid **$46,610** / ask **$46,630**. The product metadata independently identified the instrument as **US FUTURE**, `BTC Perp` / `nano BTC Perp Futures`, with **0.01 BTC per contract**, price increment **$5**, venue **CDE**, and an open session at the lookup time. This is evidence that **REST product-specific futures market depth is available**, NOT evidence that Coinbase's public **Advanced Trade WebSocket** returns the same product's `l2_data` or `market_trades` channels. The second must still be verified directly from the owner's local WebSocket trial; no spot substitution, automatic market-impact claim or live-order authority follows from REST book visibility.
+
 ## How to start the FIRST real-time stream
 
 The existing `ELMS-Monitor.cmd` remains running, using completed 15-minute BTC futures bars for dynamic simulated stops. The streaming collector is **a second supervised foreground window** and does not claim monitor/paper ownership locks. This avoids accidentally stopping or modifying the productive existing collector.
