@@ -243,6 +243,66 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         self.assertEqual(fixed_status["status"],"FORWARD_FIXED_CONTROL_ACTIVE")
         self.assertEqual(fixed_status["effective_stop"],"110")
 
+    def test_entry_and_target_exit_in_same_15m_bar_never_crashes(self):
+        signal=journal()
+        self.run_cycle(bars(last=19))
+        self.run_cycle(bars(last=20),signal)
+        extreme=bars(last=21)
+        extreme[-1].update({"open":100,"high":101,"low":65,"close":70})
+        result=self.run_cycle(extreme,signal)
+        self.assertEqual(result["new_simulated_fills"],2)
+        self.assertEqual(result["closed_trades"],1)
+        self.assertFalse(result["open_position"])
+        self.assertIsNone(result["current_stop"])
+        state,events=self.raw()
+        self.assertIsNone(state["active_shadow"])
+        self.assertIsNone(state["sim"]["position"])
+        self.assertIsNone(state["pending_signal"])
+        self.assertEqual([k for k,_ in events].count("ENTRY"),1)
+        self.assertEqual([k for k,_ in events].count("EXIT"),1)
+        self.assertEqual([e["reason"] for k,e in events if k=="EXIT"],["TARGET"])
+        self.assertTrue(Decimal(result["paper_equity_usd"])>Decimal("10000"))
+        self.assertEqual(self.run_cycle(extreme,signal)["new_simulated_fills"],0)
+        self.assertEqual(self.raw(),(state,events))
+        self.assertEqual(inspect_adaptive(self.path)["closed_simulated_trades"],1)
+
+    def test_entry_and_stop_exit_in_same_15m_bar_conservatively_stops(self):
+        signal=journal()
+        self.run_cycle(bars(last=19))
+        self.run_cycle(bars(last=20),signal)
+        extreme=bars(last=21)
+        extreme[-1].update({"open":100,"high":115,"low":65,"close":90})
+        result=self.run_cycle(extreme,signal)
+        self.assertEqual(result["new_simulated_fills"],2)
+        self.assertEqual(result["closed_trades"],1)
+        self.assertFalse(result["open_position"])
+        self.assertEqual([e["reason"] for k,e in self.raw()[1] if k=="EXIT"],["STOP"])
+        self.assertTrue(Decimal(result["paper_equity_usd"])<Decimal("10000"))
+
+    def test_known_prior_implementation_hash_migrates_once_without_account_reset(self):
+        import adaptive_forward_paper as module
+        self.run_cycle(bars(last=19))
+        with closing(sqlite3.connect(self.path)) as conn:
+            payload=json.loads(conn.execute(
+                "SELECT state FROM adaptive_account WHERE id=1").fetchone()[0])
+            payload["policy_source_sha256"]=module.LEGACY_IMPL_SHA256
+            conn.execute("UPDATE adaptive_account SET state=? WHERE id=1",
+                         (json.dumps(payload),))
+            conn.commit()
+        initial_state,initial_events=self.raw()
+        self.assertEqual(initial_state["sim"]["cash"],"10000")
+        result=self.run_cycle(bars(last=20),journal())
+        self.assertEqual(result["new_simulated_fills"],0)
+        state,events=self.raw()
+        self.assertEqual(state["policy_source_sha256"],module.POLICY_SOURCE_SHA256)
+        self.assertEqual([k for k,_ in events].count("POLICY_IMPLEMENTATION_PATCH"),1)
+        self.assertEqual(state["sim"]["starting_equity"],initial_state["sim"]["starting_equity"])
+        self.assertEqual(state["sim"]["cash"],initial_state["sim"]["cash"])
+        self.assertEqual(events[0],initial_events[0])
+        self.assertEqual(inspect_adaptive(self.path)["known_implementation_patches"],1)
+        self.run_cycle(bars(last=20),journal())
+        self.assertEqual(self.raw(),(state,events))
+
     def test_no_broker_adapter_and_only_private_adaptive_ledger(self):
         import adaptive_forward_paper as mod
         self.assertFalse(hasattr(mod,"RESTClient"))
