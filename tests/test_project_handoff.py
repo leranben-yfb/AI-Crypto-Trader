@@ -36,6 +36,12 @@ class NewChatHandoffTests(unittest.TestCase):
         for excluded in ("runtime/",".venv/","*.pem","*api-key*.json","secrets/"):
             self.assertIn(excluded,ignore)
 
+    def test_windows_validator_includes_offline_paper_trade_review(self):
+        script=(ROOT/"scripts"/"validate_research.ps1").read_text(encoding="utf-8")
+        self.assertIn('Run-Checked "offline_last_paper_trades"',script)
+        self.assertIn('"run_paper_trade_review.py"',script)
+        self.assertIn('--last", "5", "--json"',script)
+
     def test_documented_next_step_commands_are_present_and_read_only(self):
         for name in ("run_operator_status.py","run_paper_trade_review.py",
                      "paper_trade_review.py","ELMS-Status.cmd","ELMS-Trades.cmd",
