@@ -65,9 +65,11 @@ def _state(sim: PaperSimulator, *, activated_after: int, active: dict | None,
                        "policy":policy},sort_keys=True)
 
 
-def _read(raw: str):
+def _read(raw: str, *, expected_policy: str | None=None):
     data=json.loads(raw)
-    if data.get("schema")!=SCHEMA or data.get("policy")!="BTC_ADAPTIVE_15M_SHADOW_V1":
+    if (data.get("schema")!=SCHEMA or data.get("policy") not in
+            ("BTC_ADAPTIVE_15M_SHADOW_V1","BTC_FIXED_15M_CONTROL_V1")
+            or (expected_policy is not None and data["policy"]!=expected_policy)):
         raise ValueError("Unknown or mismatched adaptive paper state")
     if data.get("policy_source_sha256")!=POLICY_SOURCE_SHA256:
         raise ValueError("Adaptive policy code changed; preserve old data and start a separately versioned test cycle")
@@ -112,13 +114,18 @@ def _append(db, start, kind, item):
 
 def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                              starting_equity: str="10000",
-                             now_unix: int | None=None) -> dict:
+                             now_unix: int | None=None,
+                             policy_mode: str="adaptive") -> dict:
     """Process the next real bars for a separate adaptive sim (no retroactive trades).
 
     A missing execution candle raises before any write except the very first
     activation; later recovery requires manual inspection, never fake OHLC.
     Historical signals are filtered against the immutable activation boundary.
     """
+    if policy_mode not in ("adaptive","fixed"):
+        raise ValueError("Unrecognized paper research comparison policy")
+    policy=("BTC_ADAPTIVE_15M_SHADOW_V1" if policy_mode=="adaptive"
+            else "BTC_FIXED_15M_CONTROL_V1")
     if now_unix is None:
         now_unix=int(datetime.now(timezone.utc).timestamp())
     if type(now_unix) is not int or now_unix<=0:
@@ -144,13 +151,13 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 activation=initial.start
                 db.execute("INSERT INTO adaptive_account(id,state) VALUES (1,?)",
                     (_state(sim,activated_after=activation,active=None,
-                            pending=None,queued_stops=[],policy="BTC_ADAPTIVE_15M_SHADOW_V1"),))
+                            pending=None,queued_stops=[],policy=policy),))
                 _append(db,initial.start,"ACTIVATED",{
                     "mode":"ADAPTIVE_RESEARCH_ONLY","last_real_candle_start":initial.start,
                     "new_signals_only_after_bar_close":initial.start+900,
                     "no_historical_trades_fabricated":True})
                 db.execute("COMMIT")
-                return {"mode":"BTC_FORWARD_ADAPTIVE_PAPER_ONLY",
+                return {"mode":"BTC_FORWARD_SIDE_BY_SIDE_PAPER_ONLY","policy":policy,
                         "status":"ACTIVATED_FROM_LATEST_REAL_CANDLE",
                         "trade_authorized":False,
                         "activation_candle_start":activation,
@@ -158,7 +165,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                         "new_simulated_fills":0,"adjustments":0,
                         "open_position":False,"closed_trades":0,
                         "paper_equity_usd":str(sim.equity()),"current_stop":None}
-            data,sim=_read(row[0])
+            data,sim=_read(row[0],expected_policy=policy)
             if sim.starting_equity!=D(str(starting_equity)):
                 raise ValueError("Cannot change adaptive paper starting cash")
             watermark=sim.last_bar_start
@@ -249,7 +256,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                     elif fill["type"]=="EXIT":
                         active=None
                         queued_stops=[]
-                if sim.position is not None:
+                if sim.position is not None and policy_mode=="adaptive":
                     if active is None:
                         raise ValueError("Unattributed adaptive paper exposure")
                     p=sim.position
