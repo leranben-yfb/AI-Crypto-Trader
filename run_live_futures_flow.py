@@ -24,6 +24,7 @@ from live_futures_flow_research import FuturesFlowResearch, summarize_position_f
 from adaptive_status import inspect_adaptive
 from original_paper_side import inspect_original_paper_side
 from live_flow_sample_archive import append_market_research_sample
+from stream_failure_diagnostics import error_classification
 
 PUBLIC_HOST="wss://advanced-trade-ws.coinbase.com"
 CHANNELS=("level2","market_trades","heartbeats")
@@ -130,6 +131,10 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
     messages=0
     last_emit=None
     last_error=None
+    last_failure=None
+    current_stage="CONNECT"
+    current_channel="unknown"
+    current_sequence=None
     snapshot_confirmed=False
     status_path=Path(status_path)
     last_record=None
@@ -141,6 +146,8 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
                        last_error_code=last_error,
                        paper_ledger=paper_ledger,
                        baseline_ledger=baseline_ledger)
+        if last_failure is not None:
+            result["last_sanitized_failure"]=last_failure
         save_status(status_path,result)
         if samples_path is not None:
             append_market_research_sample(samples_path,result)
@@ -153,17 +160,23 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
         state.reset()
         snapshot_confirmed=False
         last_error=None
+        last_failure=None
+        current_stage="CONNECT"
+        current_channel="unknown"
+        current_sequence=None
         sock=None
         publish("CONNECTING_PUBLIC_FUTURES_DATA")
         started=clock()
         try:
             sock=connect()
+            current_stage="SUBSCRIBE"
             # Each public channel requires its own subscription message.
             # No JWT, API key, trade or order endpoint is ever present.
             for message in subscribe_messages(product_id):
                 sock.send(json.dumps(message,separators=(",",":")))
             publish("SUBSCRIBED_AWAITING_EXACT_FUTURES_SNAPSHOT")
             while True:
+                current_stage="RECEIVE"
                 if (clock()-started).total_seconds()>snapshot_timeout_seconds and not snapshot_confirmed:
                     last_error="FUTURES_SNAPSHOT_NOT_AVAILABLE"
                     publish("UNVERIFIED_CONTRACT_FEED")
@@ -183,16 +196,22 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
                 if frame is not None:
                     if not isinstance(frame,str) or len(frame)>2_000_000:
                         raise ValueError("Invalid public WebSocket frame size")
+                    current_stage="DECODE"
                     payload=json.loads(frame)
+                    current_channel=payload.get("channel","unknown") if isinstance(payload,dict) else "unknown"
+                    current_sequence=payload.get("sequence_num") if isinstance(payload,dict) else None
+                    current_stage="INGEST"
                     state.ingest(payload,received_at=clock())
                     messages+=1
                     if state.book.synced:
                         snapshot_confirmed=True
                 now=clock()
                 if (last_emit is None or (now-last_emit).total_seconds()>=status_interval_seconds):
+                    current_stage="PUBLISH"
                     publish("VERIFIED_FUTURES_BOOK_STREAM" if state.inspect(now=now)["depth_status"]=="BOOK_VERIFIED_RESEARCH_ONLY"
                             else "PUBLIC_STREAM_WAITING_FOR_FRESH_FUTURES_DATA")
                 if max_messages is not None and messages>=max_messages:
+                    current_stage="PUBLISH"
                     publish("BOUNDED_PUBLIC_STREAM_FINISHED")
                     return last_record
             # No verified snapshot => unsupported or absent, NEVER fall
@@ -200,8 +219,11 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
         except KeyboardInterrupt:
             publish("STOPPED_BY_OPERATOR")
             raise
-        except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError,sqlite3.Error):
-            last_error="UNVERIFIED_PUBLIC_WS_STREAM_FAILURE"
+        except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError,sqlite3.Error) as error:
+            last_failure=error_classification(error,stage=current_stage,
+                                              channel=current_channel,
+                                              sequence_num=current_sequence)
+            last_error=last_failure["error_code"]
             # Drop all previously accepted quotes/trades as soon as the feed
             # fails. Never publish a stale book as if still independently
             # verified after an exception or disconnection.
