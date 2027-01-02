@@ -19,7 +19,7 @@ class NewChatHandoffTests(unittest.TestCase):
         for required in (
             "feature/coinbase-readonly-foundation",
             "https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1",
-            "125", "107", "11", "15.215726839157100",
+            "168", "150", "30", "15.215726839157100",
             "INSUFFICIENT_FORWARD_EVIDENCE",
             "not a live data feed",
             "Coinbase live orders",
