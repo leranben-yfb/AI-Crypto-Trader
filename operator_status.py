@@ -131,6 +131,10 @@ def format_operator_status(data: dict) -> str:
             str(data["adaptive_research"].get("effective_stop") or "NONE")+" / "+
             str(data["adaptive_research"].get("future_proposed_stop") or "NONE"),
         "Adaptive completed paper trades: "+str(data["adaptive_research"].get("closed_simulated_trades",0)),
+        "Adaptive latest evaluated risk (R / warnings): "+
+          str((data["adaptive_research"].get("last_dynamic_risk_observation") or {}).get("favorable_excursion_r","UNKNOWN"))+
+          " / "+
+          str((data["adaptive_research"].get("last_dynamic_risk_observation") or {}).get("risk_warnings","NOT_EVALUATED")),
         "Real orders: DISABLED. All values are read-only research.",
     ]
     if data["unmet_research_targets"]:
