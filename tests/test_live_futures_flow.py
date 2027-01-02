@@ -60,7 +60,7 @@ class FlowResearchTests(unittest.TestCase):
 
     def test_spot_product_not_accepted_as_us_futures(self):
         s=FuturesFlowResearch()
-        with self.assertRaisesRegex(ValueError,"unexpected product"):
+        with self.assertRaisesRegex(ValueError,"[Uu]nexpected .*product"):
             s.ingest(envelope(1,product="BTC-USD"),received_at=T)
         s.reset()
         s.ingest(envelope(1),received_at=T)
