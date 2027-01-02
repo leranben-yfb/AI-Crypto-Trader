@@ -1,7 +1,9 @@
 # Genuine forward hypothetical paper-fill audit and code provenance
 
 
-> **Historical milestone document.** This page preserves earlier development/test snapshots and may mention previous zero-trade counts. For current implementation, latest owner-provided forward paper evidence, next tasks, and cross-chat continuation instructions, use **[CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md)**. The owner's Jan 1, 2027 snapshot now includes **one completed simulated short** and **+$15.22 modeled paper P&L**; it is not verified live exchange performance. Check GitHub Actions for the current unit-test count.\n\n## Why this matters
+> **Historical milestone document.** This page preserves earlier development/test snapshots and may mention previous zero-trade counts. For current implementation, latest owner-provided forward paper evidence, next tasks, and cross-chat continuation instructions, use **[CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md)**. The owner's Jan 1, 2027 snapshot now includes **one completed simulated short** and **+$15.22 modeled paper P&L**; it is not verified live exchange performance. Check GitHub Actions for the current unit-test count.
+
+## Why this matters
 
 A successful Python unit-test suite does not show whether a Bitcoin trading strategy has any edge. The ongoing read-only monitor has observed valid FLAT market conditions, and no completed forward paper trades had been reported at last local inspection. We need a **strict audit of actual locally saved paper fills**, not more hypothetical winning trades fabricated by test data.
 
