@@ -109,7 +109,9 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         r=self.run_cycle(bars(last=22,entry_open=21),s)
         self.assertEqual(r["current_stop"],"110")
         self.assertEqual(r["new_simulated_fills"],0)
-        r=self.run_cycle(bars(last=23,entry_open=21),s)
+        future=bars(last=23,entry_open=21)
+        future[-1].update({"open":90,"high":96,"low":85,"close":90})
+        r=self.run_cycle(future,s)
         self.assertLess(Decimal(r["current_stop"]),Decimal(110))
         state,events=self.raw()
         self.assertEqual(len([k for k,_ in events if k=="ENTRY"]),1)
@@ -150,7 +152,11 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         self.run_cycle(bars(last=20),signal)
         self.run_cycle(bars(last=21,entry_open=21),signal)
         self.run_cycle(bars(last=22,entry_open=21),signal)
-        outcome=self.run_cycle(bars(last=23,entry_open=21,stop_at=23),signal)
+        future=bars(last=23,entry_open=21)
+        # This bar hits the tightened 100 price-break-even stop but not
+        # original 110 stop. It is the FIRST bar allowed to use adjustment.
+        future[-1].update({"open":95,"high":105,"low":88,"close":100})
+        outcome=self.run_cycle(future,signal)
         self.assertEqual(outcome["closed_trades"],1)
         self.assertFalse(outcome["open_position"])
         _,events=self.raw()
