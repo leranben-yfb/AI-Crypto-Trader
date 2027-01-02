@@ -1,0 +1,119 @@
+# ELMS Crypto Trader — current project state and new-chat handoff
+
+**Last human-provided local status:** January 1, 2027, approximately 9:29 PM Eastern. **This is a historical snapshot, NOT a live data feed.** The local Windows collector and private SQLite/JSON files cannot be read from GitHub. For fresh facts ask the owner for a new `ELMS-Status.cmd` output rather than inventing observations.
+
+**Canonical repository:** `leranben-yfb/AI-Crypto-Trader`  
+**Development branch:** `feature/coinbase-readonly-foundation`  
+**Open review:** https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1 (draft; keep it draft)  
+**GitHub CI:** `.github/workflows/tests.yml` runs Python 3.12 on **Windows and Linux**, plus Windows PowerShell 5.1 syntax/validation-logger checks. Consult the latest branch commit's checks for current test count and pass/fail, rather than relying on an old number.
+
+## 1. Current operational phase
+
+The project is a **personal-use, read-only Coinbase BTC futures research monitor and persistent local hypothetical paper-trading simulator**. It is NOT connected to live exchange order placement. The current official BTC market-data research contract used by source code is `BIP-20DEC30-CDE` with **0.01 BTC contract multiplier**. Any future changes to the exchange product must follow independently verified specifications; a hardcoded product in research does not itself establish entitlement to real trading.
+
+The running Windows monitor is launched through `ELMS-Monitor.cmd`; it performs read-only Coinbase market-data collection, tracks observed closed 15m decisions, collects finalized published funding rates, processes a hypothetical paper ledger, and appends real returned OHLC data to `runtime/btc_market_archive.sqlite`. It is a **foreground** program with ~300-second scan intervals; the PC must remain awake, online and running. Stopping the monitor is intentional via Ctrl+C; do not run a second monitor or `ELMS-Check.cmd` concurrently.
+
+The currently deployed strategy remains **`BTC_TREND_CONFIRM_RESEARCH_0.1`** in `research_signals.py`. The 4h trend direction must be clearly BULL or BEAR, 1h and 15m must confirm, daily cannot oppose, and momentum/ATR, entry geometry and sizing gates must pass. Actions are descriptive `FLAT`, `WATCH_LONG`, `WATCH_SHORT`, NEVER real order instructions. Do not loosen thresholds because of a single profitable simulated trade.
+
+Separate **`BTC_PULLBACK_RECLAIM_RESEARCH_0.1`** is a historical/offline-only challenger, never attached to the live research journal or paper account. The original trend strategy outperformed the challenger on a **three-day historical market-only sample** but that study had only 2 vs 1 closed hypothetical trades and provides no reliable edge.
+
+## 2. Most recent owner-observed evidence (snapshot, not live)
+
+On January 1, 2027, the owner reported the following `ELMS-Status.cmd` values:
+
+| Metric | Last owner-reported value |
+| --- | ---: |
+| All-time genuinely observed 15m decisions | **125** |
+| Same-code genuinely observed 15m decisions | **107** |
+| Current-code consecutive observations | **107** |
+| All-time recorded `WATCH_SHORT` signals | **11** |
+| Recorded `WATCH_LONG` signals | **0** |
+| Actually observed finalized funding hours | **32** |
+| All-time missing 15m observation periods | **8** |
+| Completed simulated forward trades | **1** |
+| Completed current-code simulated trades | **1** |
+| Hypothetical modeled realized closed P&L | **+$15.215726839157100** |
+| Status at time of inspection | `STALE_HEARTBEAT` but paper checkpoint `UP_TO_DATE` |
+| Research readiness | `INSUFFICIENT_FORWARD_EVIDENCE` |
+
+**Heartbeat caveat:** The previous default staleness threshold was 180 seconds even though the primary monitor scans every 300 seconds, so the prior `STALE_HEARTBEAT` result could be a normal between-scans false alarm. The repository has since corrected the reader to 720 seconds. Neither a fresh heartbeat nor an up-to-date paper candle independently proves the process is alive.
+
+The owner independently noticed a BTC short opportunity the same day. The model also produced 11 observed `WATCH_SHORT` decisions, but these were not necessarily 11 different independent opportunities. Exactly **one** simulated short round trip was completed and reconciled.
+
+From the owner's local paper event log (reported to ChatGPT, **not fetched from a connected exchange account**):
+
+| Event | Saved simulated value |
+| --- | --- |
+| Observed short signal | Candle closed **2027-01-01 16:00 UTC**; observed at **16:04:24 UTC** |
+| Hypothetical entry | 2 short contracts, 0.02 BTC equivalent, entry fill **$49,095.44** |
+| Entry 15m candle start | **2027-01-01 16:15 UTC** (11:15 AM ET) |
+| Proposed stop | **$49,468.392855** |
+| Proposed target | **$48,213.214290** |
+| Hypothetical exit | **TARGET**, fill **$48,237.3208971450** |
+| Exit 15m candle start | **2027-01-01 21:15 UTC** (4:15 PM ET) |
+| Gross P&L | **+$17.162382057100** |
+| Modeled entry / exit fee | **$0.9819088 / $0.9647464179429** |
+| Modeled closed net P&L | **+$15.215726839157100** |
+| Initial notional / $10,000 reference equity | About **$981.91 / 9.82% effective notional exposure** |
+
+**Crucial interpretation:** timestamps in the simulator are **15-minute candle starts**, NOT actual intrabar execution timestamps. Entry/exit and stops are bar-based estimates, not Coinbase orders. No actual margin deposit, leverage, maintenance/liquidation risk, financing/funding cash postings, order book execution, or guaranteed protective stop has been verified. The initial 9.82% ratio is *not actual exchange leverage*. One profitable trade is **not** sufficient evidence of an edge; the 100% paper win rate is simply 1 winner out of 1 closed trade.
+
+## 3. Existing reliability and research capabilities
+
+- `ELMS-Check.cmd` / `scripts/validate_research.ps1`: one-click, user-controlled, **bounded** local validation and fast-forward pull, unit tests, real read-only market/funding scans, paper health and readiness. **Stop monitor before check** to avoid conflicting locks. Windows PowerShell file logging was previously corrected and stress-tested.
+- `ELMS-Status.cmd`: status from saved data with no monitor shutdown, Git pull, Coinbase network access or order privileges. Includes observed vs current-code FLAT/WATCH totals, funding hours, model alignment diagnostics and paper P&L.
+- `ELMS-Trades.cmd` / `run_paper_trade_review.py`: read-only simulated fill review. Displays real persisted paper intent, entry, exit, stop/target, fees, modeled net returns, effective notional/account ratio, and approximate **candle-start elapsed** holding time. Does not change ledger or infer an exact intrabar fill time.
+- `paper_sync.py`, `durable_paper_bridge.py`, `persistent_paper.py`: durable locally hypothetical BTC paper entries/exits. No retroactive unobserved candidate fills, and no unexplained bar gap bridges.
+- `shadow_journal.py`, `signal_gate_audit.py`, `observed_trend_gate_diagnostic.py`: actual, deduplicated observed candidate decisions, reasons and timeframe alignment. Historic missing observations remain UNKNOWN.
+- `research_fingerprint.py`, `forward_trade_source_eras.py`: model/metric/risk source fingerprint for each new observed signal, frozen at process load, with simulated trades attributed to genuine entry signal code eras rather than silently combined across strategy revisions.
+- `final_funding_journal.py`: saves only actually observed finalized funding hours; cannot invent missed hours.
+- `market_archive.py`, `market_archive_export.py`: append-only genuine retrieved OHLC, deduplicates known bars, rejects conflicting bar revisions, requires contiguous execution windows and legitimate warmup for offline long-window replay.
+- `venue_calendar.py`: the **specifically verified** Dec 31, 2026 Coinbase Derivatives New Year's holiday maintenance closure, no invented recurring trading calendar. Strictly flat and exposure-free paper state can cross its known nontradable bar gap atomically on reopen; unknown gaps HALT.
+- `read_only_btc_client.py`: narrow market-read-only SDK facade; this is code hygiene, not a Python security sandbox, so credential privileges still must be genuinely restricted.
+- `execution_failure_drill.py`: **pure offline simulation** of duplicate order identity, uncertain acknowledgments, partial fills and recovery; **NOT a real Coinbase execution adapter**.
+- `historical_backtest.py`, `temporal_performance.py`, `strategy_robustness.py`, `research_model_comparison.py`: offline fixed-parameter historical hypothetical research, with modeled fee/slippage scenarios; no genuine untouched OOS validation or live trade authority.
+- `run_research_readiness.py`, `research_maturity.py`: conservative sampling quality checks, current-code evidence, never a real-order authorization gate. The `CLOSE_WITHIN_GRACE` period should not be falsely treated as overdue.
+- `paper_heartbeat.py`: the staleness reader has been adjusted for a 5-minute monitor cadence. This is NOT proof that the process is alive.
+
+All local `runtime/` files, `.venv/`, API credentials and exchange/account secrets are gitignored and must **stay local**. Do not commit live balances, raw private account data or key files to source control. All historical stats in this handoff are manually supplied and can become stale.
+
+## 4. Decisions that must remain unchanged absent new evidence
+
+1. **No Coinbase live orders or API order submission.** No exchange futures execution adapter has been approved or enabled, and the read-only account risk diagnostic previously returned `BLOCKED_INSUFFICIENT_OR_UNKNOWN`.
+2. The current original strategy and fixed risk parameters are kept unchanged during initial forward collection; do not optimize on just one profitable short or treat 11 recurring short WATCH decisions as 11 independent wins.
+3. No unobserved candle, funding hour, trade, recovery or close is synthesized. Unexpected exchange gaps fail closed; verified calendar closure exceptions are narrow and explicit.
+4. No account resets or deletions of `runtime/paper_account.sqlite`, `runtime/shadow_decisions.json`, `runtime/btc_final_funding.json`, `runtime/btc_market_archive.sqlite` or lock files as a shortcut.
+5. New features should be **offline/read-only** and separately tested on Linux and Windows. Do not interrupt a healthy existing foreground monitor just to deploy an analysis/reporting-only update.
+6. Keep the development PR **draft**, no main-branch merger/live-trading inference until reviewed. GitHub CI success does not substitute for a user's local Windows/Coinbase connectivity test.
+
+## 5. Preliminary sample gates and actual safety blockers
+
+**Research collection targets (not proof of profitability):** 200 actually observed same-code 15m decisions, at least 8 consecutive current-code observations, 30 actually completed **same-code** forward hypothetical paper trades, 24 distinct actually observed finalized funding hours, good candle coverage and no unreconciled open paper position. The owner already passed the hours and continuity targets in the last snapshot, but not decision/trade counts.
+
+Even reaching 30 closed trades would be insufficient by itself for a statistically credible net-of-cost profit claim, particularly for a 24/7 leveraged futures market. Multiple regimes, independent holdouts and prospective OOS periods, audited actual margin/liquidation mechanics, adverse gap/fee/market-impact stress, funding **cash settlement** modeling and robust exchange execution/protective stop/position reconciliation need independent validation.
+
+**Unverified future execution dependencies:** New York/retail Coinbase futures account eligibility for the exact product, explicit retail trade-enabled API compatibility, venue contract/lot/tick/stop/reduce-only order semantics, initial+maintenance margin and liquidation buffers, fallback protective exits and order/fill reconciliation after disconnections. Never substitute a generic Coinbase SDK's availability for confirmation of these contract/account-specific permissions.
+
+## 6. Priority roadmap
+
+**Now, without touching the running process:**
+- [x] Paper fill-level trade review, with direction, candles, stop/target, fees, notional, modeled returns and limitations.
+- [x] Correct heartbeat default to reflect 5-minute research scans.
+- [x] Persist a canonical cross-chat development handoff with the last owner-provided results, active branch and local-vs-repo boundary.
+- [ ] Harden simulated execution failure drills further with explicit restart/idempotency tests; no real trade APIs.
+- [ ] Improve observed regime/outcome metrics by **source code era**, without loosening or hindsight-retuning rules.
+- [ ] Add independent cost/funding sensitivity over sufficient genuinely saved paper trade samples; do not invent funding cash settlement.
+
+**After sufficiently large unmodified forward sample:** evaluate missed signals, signal precision, paper fee/funding stress, drawdowns, holding period, different BTC conditions, independent validation periods and reasons for each FLAT/WATCH candidate.
+
+**Only after operator review and independently verified account eligibility:** revisit a separate guarded experimental real-order architecture. No automatic promotion from this project phase.
+
+## 7. Safe new-chat handoff checklist
+
+In a new chat, say: **"Continue ELMS AI Crypto Trader from `leranben-yfb/AI-Crypto-Trader`, branch `feature/coinbase-readonly-foundation`. Read `docs/CURRENT_PROJECT_STATE.md` and the open draft PR #1. Keep Coinbase orders disabled, leave the foreground monitor untouched, inspect latest GitHub Actions, and continue code development with tests."**
+
+The new assistant should fetch this document AND current source files using GitHub tools, inspect latest CI and changed branch files, and not assume the manually reported 125 decisions / 1 closed paper short are still current. Ask for a fresh status only when necessary for a specific local-runtime inference. Never request private keys or ask the owner to publish `runtime/` files to GitHub.
+
+An intentional Windows update procedure is: safely stop the single foreground monitor with Ctrl+C; run the existing `ELMS-Check.cmd` (fast-forward pull + bounded tests and read-only collection); confirm local success; then launch `ELMS-Monitor.cmd`. Avoid parallel monitor/check sessions. `ELMS-Status.cmd` and `ELMS-Trades.cmd` inspect locally without altering the running process.
+
+**The goal remains a trustworthy standalone BTC trading system. The current achievement is research infrastructure and one small positive simulated short, NOT a proven profitable automated futures strategy.**
