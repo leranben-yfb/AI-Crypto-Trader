@@ -1,8 +1,20 @@
 # ELMS Crypto Agent — AI Bitcoin Futures Trading System
 
-**Status:** Design specification / not yet implemented  
+**Status as of January 1, 2027:** Implemented **READ-ONLY Coinbase BTC futures market research + local hypothetical paper simulator**. **NO live order submission, funded brokerage execution, or validated profitable edge.** This README also retains the original long-term *design proposal*, not a description of already completed live trading functionality.  
 **Established:** 2026-11-06  
-**Repository:** `leranben-yfb/AI-Crypto-Trader`
+**Repository:** `leranben-yfb/AI-Crypto-Trader`  
+**Active development:** `feature/coinbase-readonly-foundation`, [draft PR #1](https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1).  
+**Canonical current state / cross-chat handoff:** [docs/CURRENT_PROJECT_STATE.md](docs/CURRENT_PROJECT_STATE.md) — this is the first place to read before continuing development.
+
+### What works today
+
+The foreground Windows `ELMS-Monitor.cmd` collects read-only Coinbase BTC candle data, logs genuinely observed research decisions, maintains a **separate hypothetical** SQLite paper account, archives fetched OHLC and records published finalized funding observations. The monitor runs approximately every five minutes while the computer is awake. The original fixed research model remains unchanged, and *every research decision and hypothetical fill lacks real trading authorization*.
+
+`ELMS-Status.cmd` inspects saved research progress and model-confirmation blockers without restarting the monitor. `ELMS-Trades.cmd` opens the new **read-only** trade-level simulated entry/exit report. The detailed CLI is `run_paper_trade_review.py --last 5` (optional `--json`). These tools **do not contact Coinbase or modify the paper account**.
+
+The latest owner-provided historical paper snapshot (Jan 1, 2027) was 125 actual recorded 15m decisions, 107 same-model decisions, 11 WATCH_SHORT signals, one **closed hypothetical short**, and +$15.22 modeled net cash P&L; this is a *stale manual status snapshot*, not live brokerage performance or proof of edge. The repository does **not** contain the owner's private account, credentials, or local runtime journals. For current results use the local status/trade tools.
+
+`ELMS-Check.cmd` performs a supervised validation, including fast-forward Git pull; **stop the monitor first**, as running both would conflict on the paper/funding locks. Code-only updates do not automatically change an already running monitor. GitHub Actions runs the independent Windows/Linux unit and offline historical tests. See the handoff document for validation history, exact files, outstanding safety blockers and next development priorities.
 
 > This document records the trading-system design discussed on 2026-11-06. The parameters are *proposed starting assumptions*, not demonstrated trading edges or authorization for live leveraged trading. Do not enable live execution until venue, account, API, controls, and simulation gates are verified.
 
