@@ -11,12 +11,14 @@ from monitor_failure_report import STAGES
 
 from run_research_readiness import readiness_report
 from paper_trade_review import review_forward_trades
+from adaptive_status import inspect_adaptive
 
 
 def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
                     journal: Path=Path("runtime/shadow_decisions.json"),
                     funding_journal: Path=Path("runtime/btc_final_funding.json"),
                     heartbeat: Path=Path("runtime/paper_monitor_heartbeat.json")) -> dict:
+    adaptive=inspect_adaptive(Path(ledger).with_name("adaptive_paper_v1.sqlite"))
     report=readiness_report(ledger=ledger,journal=journal,
                             funding_journal=funding_journal,heartbeat=heartbeat)
     last_halt=None
@@ -56,6 +58,7 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
         "mode":"ELMS_LOCAL_READ_ONLY_OPERATOR_STATUS",
         "trade_authorized":False,
         "research_readiness":report["status"],
+        "adaptive_research":adaptive,
         "last_saved_monitor_heartbeat":report["monitor_heartbeat_at_inspection"],
         "last_sanitized_monitor_failure":last_halt,
         "all_time_observed_15m_signals":sum(signal.values()),
@@ -116,6 +119,12 @@ def format_operator_status(data: dict) -> str:
         f"Simulated realized closed-trade net P&L (USD): {data['modeled_closed_trade_net_pnl_usd'] if data['modeled_closed_trade_net_pnl_usd'] is not None else 'UNKNOWN'}",
         f"Simulated win rate: {data['paper_win_rate_pct'] if data['paper_win_rate_pct'] is not None else 'UNKNOWN'}",
         f"Last completed paper trade: {('NONE' if not data.get('last_completed_simulated_paper_trade') else (data['last_completed_simulated_paper_trade']['side'] + ' ' + str(data['last_completed_simulated_paper_trade']['contracts']) + ' contracts, entry ' + data['last_completed_simulated_paper_trade']['entry_simulated_fill_usd_per_btc'] + ', exit ' + data['last_completed_simulated_paper_trade']['exit_simulated_fill_usd_per_btc'] + ', ' + data['last_completed_simulated_paper_trade']['exit_reason'] + ', net USD ' + data['last_completed_simulated_paper_trade']['net_pnl_usd']))}",
+        "Adaptive independent test cycle: "+data["adaptive_research"]["status"],
+        "Adaptive simulated open position: "+str(data["adaptive_research"].get("open_simulated_position","UNKNOWN")),
+        "Adaptive current stop / proposed next stop: "+
+            str(data["adaptive_research"].get("effective_stop") or "NONE")+" / "+
+            str(data["adaptive_research"].get("future_proposed_stop") or "NONE"),
+        "Adaptive completed paper trades: "+str(data["adaptive_research"].get("closed_simulated_trades",0)),
         "Real orders: DISABLED. All values are read-only research.",
     ]
     if data["unmet_research_targets"]:
