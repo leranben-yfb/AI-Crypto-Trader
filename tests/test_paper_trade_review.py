@@ -59,8 +59,8 @@ class PaperTradeReviewTests(unittest.TestCase):
         t=data["trades"][0]
         self.assertEqual(t["side"],"SHORT")
         self.assertEqual(t["contracts"],2)
-        self.assertEqual(t["entry_simulated_fill_usd_per_btc"],"49095.44000")
-        self.assertEqual(t["exit_simulated_fill_usd_per_btc"],"48237.3208971450")
+        self.assertEqual(Decimal(t["entry_simulated_fill_usd_per_btc"]),d("49095.44000"))
+        self.assertEqual(Decimal(t["exit_simulated_fill_usd_per_btc"]),d("48237.3208971450"))
         self.assertEqual(Decimal(t["gross_pnl_usd"]),d("17.162382057100"))
         self.assertEqual(Decimal(t["entry_fee_usd"]),d("0.9819088000"))
         self.assertEqual(Decimal(t["exit_fee_usd"]),d("0.964746417942900"))
