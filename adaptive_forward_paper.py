@@ -9,6 +9,7 @@ stop may become effective at the NEXT 15m candle. Nothing places exchange orders
 from __future__ import annotations
 import json
 import sqlite3
+import hashlib
 from pathlib import Path
 from decimal import Decimal
 from datetime import datetime,timezone
@@ -23,6 +24,16 @@ from shadow_paper_replay import observed_signals
 
 D=Decimal
 SCHEMA=1
+
+def policy_source_sha256() -> str:
+    """An immutable research-policy code era, not a security signature."""
+    h=hashlib.sha256()
+    for filename in ("dynamic_exit_shadow.py","adaptive_forward_paper.py","crypto_risk.py"):
+        raw=(Path(__file__).resolve().parent/filename).read_bytes().replace(b"\r\n",b"\n")
+        h.update(filename.encode("ascii")+b"\0"+raw+b"\0")
+    return h.hexdigest()
+
+POLICY_SOURCE_SHA256=policy_source_sha256()
 
 
 def atr14(bars: list[Bar], current_index: int) -> Decimal | None:
@@ -58,6 +69,8 @@ def _read(raw: str):
     data=json.loads(raw)
     if data.get("schema")!=SCHEMA or data.get("policy")!="BTC_ADAPTIVE_15M_SHADOW_V1":
         raise ValueError("Unknown or mismatched adaptive paper state")
+    if data.get("policy_source_sha256")!=POLICY_SOURCE_SHA256:
+        raise ValueError("Adaptive policy code changed; preserve old data and start a separately versioned test cycle")
     sim,eligible=_load(json.dumps(data["sim"]))
     if eligible is not None:
         raise ValueError("Unexpected adaptive pending eligibility")
