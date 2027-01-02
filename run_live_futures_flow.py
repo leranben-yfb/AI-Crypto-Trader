@@ -224,7 +224,7 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
         except KeyboardInterrupt:
             publish("STOPPED_BY_OPERATOR")
             raise
-        except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError,sqlite3.Error) as error:
+        except Exception as error:
             last_failure=error_classification(error,stage=current_stage,
                                               channel=current_channel,
                                               sequence_num=current_sequence)
