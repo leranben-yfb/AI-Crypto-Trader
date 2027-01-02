@@ -25,6 +25,8 @@ from run_final_funding_once import collect_latest
 from shadow_journal import exclusive_lock
 from venue_calendar import is_confirmed_closed_at
 from monitor_failure_report import record_monitor_failure, failure_code
+from adaptive_forward_paper import advance_adaptive_forward
+from shadow_journal import load_journal
 
 HEARTBEAT = Path("runtime/paper_monitor_heartbeat.json")
 FUNDING = Path("runtime/btc_final_funding.json")
@@ -36,6 +38,9 @@ def run_research_session(client, *, interval_seconds: int = 300,
                          heartbeat_path: Path = HEARTBEAT,
                          funding_path: Path = FUNDING,
                          archive_path: Path | None = None,
+                         adaptive_shadow: bool = False,
+                         adaptive_path: Path = Path('runtime/adaptive_paper_v1.sqlite'),
+                         shadow_journal_path: Path = Path('runtime/shadow_decisions.json'),
                          sleep=time.sleep, emit=print,
                          clock=lambda: datetime.now(timezone.utc)) -> list[dict]:
     """Hold both existing monitor ownership locks throughout EVERY cycle."""
@@ -45,6 +50,8 @@ def run_research_session(client, *, interval_seconds: int = 300,
         raise ValueError("max_cycles must be positive")
     if type(days) is not int or not 1 <= days <= 7:
         raise ValueError("History window must be 1-7 days")
+    if type(adaptive_shadow) is not bool:
+        raise ValueError("Adaptive research toggle must be boolean")
     client = read_only_btc(client)
     heartbeat_path = Path(heartbeat_path)
     funding_path = Path(funding_path)
@@ -96,6 +103,18 @@ def run_research_session(client, *, interval_seconds: int = 300,
                     archive = ingest_market_checkpoint(
                         load_history(Path(paper["market_history_checkpoint"])),
                         archive_path=archive_path)
+                adaptive = None
+                if adaptive_shadow:
+                    stage = "adaptive_paper_sync"
+                    # The original snapshot was already fetched and saved by
+                    # synchronize_once. This independent paper model reads
+                    # exactly the same real saved data and genuine signal
+                    # journal; it never connects to any trading endpoint.
+                    saved = load_history(Path(paper["market_history_checkpoint"]))
+                    adaptive = advance_adaptive_forward(
+                        saved, load_journal(shadow_journal_path),
+                        ledger_path=adaptive_path, starting_equity=equity,
+                        now_unix=int(clock().timestamp()))
                 stage = "status_heartbeat"
                 count += 1
                 line = {
@@ -120,6 +139,16 @@ def run_research_session(client, *, interval_seconds: int = 300,
                     line["new_archived_15m_candles"] = archive["new_candles"]["15m"]
                     line["archive_total_15m_candles"] = archive["timeframe_coverage"]["15m"]["saved_candles"]
                     line["archive_missing_15m_candles"] = archive["historical_missing_15m_candles_between_saved_records"]
+                if adaptive is not None:
+                    line["adaptive_paper_status"] = adaptive["status"]
+                    line["adaptive_paper_open_position"] = adaptive["open_position"]
+                    line["adaptive_paper_closed_trades"] = adaptive["closed_trades"]
+                    line["adaptive_paper_equity_usd"] = adaptive["paper_equity_usd"]
+                    line["adaptive_paper_stop_effective"] = adaptive["current_stop"]
+                    line["adaptive_paper_new_stop_proposals"] = adaptive["adjustments"]
+                    line["adaptive_paper_new_fills"] = adaptive["new_simulated_fills"]
+                    line["adaptive_paper_processed_real_candles"] = adaptive["processed_real_15m_bars"]
+                    line["adaptive_trade_authorized"] = False
                 write_heartbeat(heartbeat_path, state="RUNNING", cycles=count)
                 emit(json.dumps(line, sort_keys=True), flush=True)
                 results.append(line)
@@ -149,6 +178,9 @@ def main() -> int:
     p.add_argument("--days", type=int, default=2)
     p.add_argument("--equity", default="10000")
     p.add_argument("--archive", type=Path, default=Path("runtime/btc_market_archive.sqlite"))
+    p.add_argument("--adaptive-shadow", action="store_true",
+                   help="Start or resume independent forward-only adaptive research (NO orders)")
+    p.add_argument("--adaptive-path",type=Path,default=Path("runtime/adaptive_paper_v1.sqlite"))
     args = p.parse_args()
     if not args.key_file.is_file():
         p.error("Read-only credential JSON not found")
@@ -158,7 +190,9 @@ def main() -> int:
         print("ELMS read-only combined research session started; Ctrl+C to stop.", flush=True)
         run_research_session(client, interval_seconds=args.interval_seconds,
                              max_cycles=args.max_cycles, days=args.days,
-                             equity=args.equity, archive_path=args.archive)
+                             equity=args.equity, archive_path=args.archive,
+                             adaptive_shadow=args.adaptive_shadow,
+                             adaptive_path=args.adaptive_path)
         print("ELMS research session stopped normally. No Coinbase orders sent.", flush=True)
         return 0
     except KeyboardInterrupt:
