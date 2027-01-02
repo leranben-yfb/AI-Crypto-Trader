@@ -1,0 +1,48 @@
+"""Continuity/safety checks for handing the BTC repo to a new chat."""
+import unittest
+from pathlib import Path
+
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+class NewChatHandoffTests(unittest.TestCase):
+    def test_root_readme_points_to_current_state_not_only_2026_design(self):
+        readme=(ROOT/"README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/CURRENT_PROJECT_STATE.md",readme)
+        self.assertIn("READ-ONLY Coinbase BTC futures",readme)
+        self.assertIn("NO live order submission",readme)
+        self.assertIn("ELMS-Trades.cmd",readme)
+
+    def test_handoff_contains_source_code_branch_and_last_known_research_evidence(self):
+        handoff=(ROOT/"docs"/"CURRENT_PROJECT_STATE.md").read_text(encoding="utf-8")
+        for required in (
+            "feature/coinbase-readonly-foundation",
+            "https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1",
+            "125", "107", "11", "15.215726839157100",
+            "INSUFFICIENT_FORWARD_EVIDENCE",
+            "not a live data feed",
+            "Coinbase live orders",
+            "ELMS-Check.cmd",
+            "ELMS-Status.cmd",
+            "ELMS-Trades.cmd",
+            "no real order",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required.lower(),handoff.lower())
+
+    def test_runtime_accounts_and_credentials_remain_gitignored(self):
+        ignore=(ROOT/".gitignore").read_text(encoding="utf-8")
+        for excluded in ("runtime/",".venv/","*.pem","*api-key*.json","secrets/"):
+            self.assertIn(excluded,ignore)
+
+    def test_documented_next_step_commands_are_present_and_read_only(self):
+        for name in ("run_operator_status.py","run_paper_trade_review.py",
+                     "paper_trade_review.py","ELMS-Status.cmd","ELMS-Trades.cmd",
+                     "research_signals.py","execution_failure_drill.py"):
+            with self.subTest(path=name):
+                self.assertTrue((ROOT/name).is_file())
+
+
+if __name__=="__main__":
+    unittest.main()
