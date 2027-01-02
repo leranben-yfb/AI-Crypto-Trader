@@ -38,10 +38,11 @@ def atr14(bars: list[Bar], current_index: int) -> Decimal | None:
 
 
 def _state(sim: PaperSimulator, *, activated_after: int, active: dict | None,
-           pending: dict | None, policy: str) -> str:
+           pending: dict | None, queued_stops: list[dict], policy: str) -> str:
     return json.dumps({"schema":SCHEMA,"sim":json.loads(_dump(sim)),
                        "activated_after_bar_start":activated_after,
                        "active_shadow":active,"pending_signal":pending,
+                       "queued_stops":queued_stops,
                        "policy":policy},sort_keys=True)
 
 
@@ -59,6 +60,16 @@ def _read(raw: str):
     activation=data.get("activated_after_bar_start")
     if type(activation) is not int or activation<0 or activation%900:
         raise ValueError("Invalid immutable adaptive activation boundary")
+    changes=data.get("queued_stops",[])
+    if not isinstance(changes,list) or (changes and sim.position is None):
+        raise ValueError("Inconsistent pending adaptive stop amendments")
+    previous=-1
+    for change in changes:
+        if (not isinstance(change,dict) or type(change.get("eligible_start")) is not int
+                or change["eligible_start"]%900 or change["eligible_start"]<=previous
+                or not D(str(change.get("stop"))).is_finite()):
+            raise ValueError("Invalid queued adaptive stop amendment")
+        previous=change["eligible_start"]
     return data,sim
 
 
@@ -111,7 +122,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 activation=initial.start
                 db.execute("INSERT INTO adaptive_account(id,state) VALUES (1,?)",
                     (_state(sim,activated_after=activation,active=None,
-                            pending=None,policy="BTC_ADAPTIVE_15M_SHADOW_V1"),))
+                            pending=None,queued_stops=[],policy="BTC_ADAPTIVE_15M_SHADOW_V1"),))
                 _append(db,initial.start,"ACTIVATED",{
                     "mode":"ADAPTIVE_RESEARCH_ONLY","last_real_candle_start":initial.start,
                     "new_signals_only_after_bar_close":initial.start+900,
@@ -145,10 +156,29 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 int(e["bar_close_unix"])>=activation_close)]
             active=data["active_shadow"]
             pending=data["pending_signal"]
+            queued_stops=data.get("queued_stops",[])
             new_fills=0
             adjustments=0
             processed=0
             for i,candle in newer:
+                # Apply pre-observed committed stops only on FUTURE eligible
+                # bar openings; never backdate a stop into an in-progress bar.
+                due=[x for x in queued_stops if x["eligible_start"]<=candle.start]
+                queued_stops=[x for x in queued_stops if x["eligible_start"]>candle.start]
+                if due:
+                    if sim.position is None:
+                        raise ValueError("Queued adaptive stop without exposure")
+                    for change in due:
+                        old=sim.position.stop
+                        proposed=D(change["stop"])
+                        if ((sim.position.side=="LONG" and proposed<old) or
+                            (sim.position.side=="SHORT" and proposed>old)):
+                            raise ValueError("Adaptive amendment increases risk")
+                        sim.position.stop=proposed
+                        _append(db,candle.start,"STOP_EFFECTIVE",{
+                            "previous_stop":str(old),"effective_stop":str(proposed),
+                            "observed_at_unix":change["observed_at_unix"],
+                            "eligible_start":change["eligible_start"]})
                 # Queued intent is eligible only on a bar opening after the
                 # actual timely observation. Never queue an already processed
                 # or late entry. Only one exposure can exist at once.
@@ -180,8 +210,6 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                                 "initial_target":str(sim.pending.target)})
                 # Preserve all paper simulator rules (stop-first, adverse gap,
                 # fees). Do not touch the baseline paper account.
-                old_pos=sim.position
-                previous_active=active
                 fills=sim.advance(candle)
                 processed+=1
                 for fill in fills:
@@ -198,6 +226,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                         pending=None
                     elif fill["type"]=="EXIT":
                         active=None
+                        queued_stops=[]
                 if sim.position is not None:
                     if active is None:
                         raise ValueError("Unattributed adaptive paper exposure")
@@ -216,19 +245,31 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                         raise ValueError("Baseline/adaptive stop outcome mismatch")
                     active["best_favorable_price"]=str(shadow.best_favorable_price)
                     if shadow.stop!=p.stop:
-                        _append(db,candle.start,"STOP_TIGHTENED",{
-                            "side":p.side,"old_stop":str(p.stop),
-                            "new_stop":str(shadow.stop),
-                            "effective_next_candle_start":candle.start+900,
-                            "rule_reasons":check["reasons"],
-                            "observed_at_bar_close":candle.start+900,
-                            "trade_authorized":False})
-                        p.stop=shadow.stop
-                        adjustments+=1
+                        # Only the newly available real candle can cause a
+                        # prospective stop change. Downtime catch-up must
+                        # NOT manufacture previously effective dynamic stops.
+                        closed_at=candle.start+900
+                        if closed_at<=now_unix<closed_at+900:
+                            eligible=((now_unix+899)//900)*900
+                            prior=(D(queued_stops[-1]["stop"]) if queued_stops else p.stop)
+                            proposed=shadow.stop
+                            better=(proposed>prior if p.side=="LONG" else proposed<prior)
+                            if better:
+                                queued_stops.append({
+                                    "stop":str(proposed),"eligible_start":eligible,
+                                    "observed_at_unix":now_unix})
+                                _append(db,candle.start,"STOP_PROPOSED",{
+                                    "side":p.side,"current_effective_stop":str(p.stop),
+                                    "proposed_stop":str(proposed),
+                                    "effective_no_earlier_than":eligible,
+                                    "rule_reasons":check["reasons"],
+                                    "observed_at_unix":now_unix,
+                                    "trade_authorized":False})
+                                adjustments+=1
                 watermark=candle.start
             db.execute("UPDATE adaptive_account SET state=? WHERE id=1",
                  (_state(sim,activated_after=data["activated_after_bar_start"],
-                         active=active,pending=pending,policy=data["policy"]),))
+                         active=active,pending=pending,queued_stops=queued_stops,policy=data["policy"]),))
             db.execute("COMMIT")
         except Exception:
             if db.in_transaction:
@@ -243,6 +284,7 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 "closed_trades":len(sim.trades),
                 "paper_equity_usd":str(sim.equity()),
                 "current_stop":str(sim.position.stop) if sim.position else None,
-                "pending_entry":sim.pending is not None}
+                "pending_entry":sim.pending is not None,
+                "pending_stop_updates":len(queued_stops)}
     finally:
         db.close()
