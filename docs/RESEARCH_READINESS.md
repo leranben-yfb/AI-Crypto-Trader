@@ -1,7 +1,9 @@
 # Next BTC milestone: explain FLAT, measure genuine forward evidence
 
 
-> **Historical milestone document.** This page preserves earlier development/test snapshots and may mention previous zero-trade counts. For current implementation, latest owner-provided forward paper evidence, next tasks, and cross-chat continuation instructions, use **[CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md)**. The owner's Jan 1, 2027 snapshot now includes **one completed simulated short** and **+$15.22 modeled paper P&L**; it is not verified live exchange performance. Check GitHub Actions for the current unit-test count.\n\n## Verified Windows baseline
+> **Historical milestone document.** This page preserves earlier development/test snapshots and may mention previous zero-trade counts. For current implementation, latest owner-provided forward paper evidence, next tasks, and cross-chat continuation instructions, use **[CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md)**. The owner's Jan 1, 2027 snapshot now includes **one completed simulated short** and **+$15.22 modeled paper P&L**; it is not verified live exchange performance. Check GitHub Actions for the current unit-test count.
+
+## Verified Windows baseline
 
 The owner ran **213/213 Python unit tests** and the one-click `ELMS-Check.cmd` successfully on December 31, 2026. Both supervised read-only Coinbase scans returned `ALREADY_RECORDED FLAT`, no new hypothetical fills, a persistent $10,000 paper account, and an `UP_TO_DATE` saved candle at the time of inspection. The first paper monitor and funding reader remain read-only; account-level futures risk data had previously failed closed. This is functioning infrastructure, **not a proven profitable trading strategy**.
 
