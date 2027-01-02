@@ -230,7 +230,7 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         self.assertFalse(adaptive["trade_authorized"])
         self.assertFalse(baseline["trade_authorized"])
         fixed_status=inspect_adaptive(fixed)
-        self.assertEqual(fixed_status["status"],"FORWARD_ADAPTIVE_RESEARCH_ACTIVE")
+        self.assertEqual(fixed_status["status"],"FORWARD_FIXED_CONTROL_ACTIVE")
         self.assertEqual(fixed_status["effective_stop"],"110")
 
     def test_no_broker_adapter_and_only_private_adaptive_ledger(self):
