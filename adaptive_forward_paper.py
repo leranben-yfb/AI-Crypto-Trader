@@ -13,7 +13,7 @@ from pathlib import Path
 from decimal import Decimal
 from datetime import datetime,timezone
 
-from crypto_market import Bar
+from crypto_market import Bar, metrics, latest_contiguous_bars
 from crypto_risk import size_contracts
 from dynamic_exit_shadow import DynamicExitShadow
 from historical_backtest import decode
@@ -35,6 +35,14 @@ def atr14(bars: list[Bar], current_index: int) -> Decimal | None:
     returns=[max(x.high-x.low,abs(x.high-prev.close),abs(x.low-prev.close))
              for prev,x in zip(eligible,eligible[1:])]
     return sum(returns,D(0))/D(14)
+
+
+def _asof_trend(bars: list[Bar], candle_close: int, step: int) -> str | None:
+    # No future lookahead: higher timeframes must have FINISHED already.
+    older=[b for b in bars if b.start+step<=candle_close]
+    contiguous=latest_contiguous_bars(older,step)
+    result=metrics(contiguous)
+    return result["trend"] if result.get("status")=="OK" else None
 
 
 def _state(sim: PaperSimulator, *, activated_after: int, active: dict | None,
@@ -102,7 +110,8 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
         now_unix=int(datetime.now(timezone.utc).timestamp())
     if type(now_unix) is not int or now_unix<=0:
         raise ValueError("Invalid adaptive inspection time")
-    bars=decode(history)["15m"]
+    frames=decode(history)
+    bars=frames["15m"]
     if not bars or bars[-1].start+900>now_unix:
         raise ValueError("No actually completed adaptive research candle")
     events,_=observed_signals(journal)
@@ -240,7 +249,22 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                     shadow.stop=p.stop
                     shadow.best_favorable_price=D(active["best_favorable_price"])
                     reading=atr14(bars,i)
-                    check=shadow.on_bar(candle,atr=str(reading) if reading is not None else None)
+                    trend15=_asof_trend(bars[:i+1],candle.start+900,900)
+                    trend1h=_asof_trend(frames["1h"],candle.start+900,3600)
+                    check=shadow.on_bar(candle,
+                        atr=str(reading) if reading is not None else None,
+                        trend15=trend15,trend1h=trend1h)
+                    _append(db,candle.start,"RISK_OBSERVED",{
+                        "candle_closed_at_unix":candle.start+900,
+                        "processed_at_unix":now_unix,
+                        "timely_for_policy_update":candle.start+900<=now_unix<candle.start+1800,
+                        "trend15":trend15,"trend1h":trend1h,
+                        "atr14_15m":str(reading) if reading is not None else None,
+                        "favorable_excursion_r":check["best_favorable_r"],
+                        "risk_warnings":check["risk_warnings"],
+                        "effective_stop":str(p.stop),
+                        "original_stop":active["original_stop"],
+                        "trade_authorized":False})
                     if check["status"]!="SHADOW_POSITION_OPEN":
                         raise ValueError("Baseline/adaptive stop outcome mismatch")
                     active["best_favorable_price"]=str(shadow.best_favorable_price)
