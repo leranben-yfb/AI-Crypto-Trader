@@ -172,7 +172,8 @@ def summarize_position_flow_risk(flow: dict, position: dict) -> dict:
          "status":"INSUFFICIENT_VERIFIED_FUTURES_FLOW"}
     if flow.get("mode")!="LIVE_FUTURES_ORDER_FLOW_RESEARCH_ONLY":
         raise ValueError("Unrecognized futures flow research report")
-    if position.get("mode")!="ADAPTIVE_BTC_RESEARCH_STATUS_ONLY":
+    if position.get("mode") not in ("ADAPTIVE_BTC_RESEARCH_STATUS_ONLY",
+                                    "LOCAL_FIXED_BTC_PAPER_POSITION_READ_ONLY"):
         raise ValueError("Unrecognized local hypothetical position report")
     if position.get("open_simulated_position") is not True:
         return {**out,"status":"NO_OPEN_ADAPTIVE_PAPER_POSITION"}
