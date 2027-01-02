@@ -38,7 +38,12 @@ class HeartbeatTests(unittest.TestCase):
         self.assertEqual(inspect_heartbeat(self.path, now=utc(1050))["status"],
                          "RECENT_HEARTBEAT_UNVERIFIED")
         self.assertEqual(inspect_heartbeat(self.path, now=utc(1300))["status"],
+                         "RECENT_HEARTBEAT_UNVERIFIED")
+        self.assertEqual(inspect_heartbeat(self.path, now=utc(1719))["status"],
+                         "RECENT_HEARTBEAT_UNVERIFIED")
+        self.assertEqual(inspect_heartbeat(self.path, now=utc(1721))["status"],
                          "STALE_HEARTBEAT")
+        self.assertEqual(inspect_heartbeat(self.path, now=utc(1300))["stale_after_seconds"],720)
         write_heartbeat(self.path, state="STOPPED", cycles=2, at=utc(1300))
         self.assertEqual(inspect_heartbeat(self.path, now=utc(2000))["status"], "STOPPED")
 
