@@ -27,7 +27,8 @@ def inspect_adaptive(ledger_path: Path=Path("runtime/adaptive_paper_v1.sqlite"))
         db.close()
     events=[(kind,json.loads(payload)) for kind,payload in rows]
     allowed={"ACTIVATED","INTENT","ENTRY","SKIPPED","EXIT",
-             "STOP_PROPOSED","STOP_EFFECTIVE","RISK_OBSERVED"}
+             "STOP_PROPOSED","STOP_EFFECTIVE","RISK_OBSERVED",
+             "POLICY_IMPLEMENTATION_PATCH"}
     if any(kind not in allowed for kind,_ in events):
         raise ValueError("Unknown adaptive audit event")
     if not events or events[0][0]!="ACTIVATED":
@@ -43,6 +44,8 @@ def inspect_adaptive(ledger_path: Path=Path("runtime/adaptive_paper_v1.sqlite"))
                             "FORWARD_FIXED_CONTROL_ACTIVE"),
             "research_policy":kind,
             "activated_after_candle_start_unix":data["activated_after_bar_start"],
+            "policy_source_sha256":data["policy_source_sha256"],
+            "known_implementation_patches":sum(k=="POLICY_IMPLEMENTATION_PATCH" for k,_ in events),
             "last_processed_candle_start_unix":sim.last_bar_start,
             "closed_simulated_trades":len(sim.trades),
             "open_simulated_position":sim.position is not None,
