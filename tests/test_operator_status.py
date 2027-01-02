@@ -101,6 +101,14 @@ class OperatorStatusTests(unittest.TestCase):
         self.assertNotIn("run_research_session.py",script)
         self.assertNotIn("create_order",script)
 
+    def test_live_futures_flow_is_explicitly_not_verified_until_stream_active(self):
+        result=self.inspect()
+        self.assertEqual(result["public_futures_order_flow"]["status"],"NOT_STARTED")
+        formatted=format_operator_status(result)
+        self.assertIn("Live same-contract futures flow: NOT_STARTED",formatted)
+        self.assertIn("Live public flow risk flags:",formatted)
+        self.assertFalse(result["trade_authorized"])
+
     def test_no_signal_falsification_or_monitor_status_guessing(self):
         out=self.inspect()
         self.assertEqual(out["all_time_observed_15m_signals"],0)
