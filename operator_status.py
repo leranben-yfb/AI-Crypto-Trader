@@ -10,6 +10,7 @@ import json
 from monitor_failure_report import STAGES
 
 from run_research_readiness import readiness_report
+from paper_trade_review import review_forward_trades
 
 
 def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
@@ -31,6 +32,25 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
     signal=report["observed_action_counts"]
     source=report.get("current_source_observed_actions") or {}
     paper=report["genuine_forward_paper_evidence"]
+    last_trade=None
+    if paper["closed_trades"]:
+        # Optional summary of an actually persisted local fill, never a
+        # reconstructed backtest trade. Fail closed if concurrent reads disagree.
+        detail=review_forward_trades(ledger)
+        if detail["completed_trades"]!=paper["closed_trades"]:
+            raise ValueError("Concurrent paper trade review disagrees with status")
+        trade=detail["trades"][-1]
+        last_trade={
+            "side":trade["side"],
+            "contracts":trade["contracts"],
+            "entry_candle_start_utc":trade["entry_candle_start_utc"],
+            "exit_candle_start_utc":trade["exit_candle_start_utc"],
+            "entry_simulated_fill_usd_per_btc":trade["entry_simulated_fill_usd_per_btc"],
+            "exit_simulated_fill_usd_per_btc":trade["exit_simulated_fill_usd_per_btc"],
+            "exit_reason":trade["exit_reason"],
+            "net_pnl_usd":trade["closed_net_pnl_usd"],
+            "effective_account_notional_ratio_x":trade["effective_account_notional_ratio_x"],
+        }
     proximity=report["observed_trend_gate_proximity"]["current_code"]
     return {
         "mode":"ELMS_LOCAL_READ_ONLY_OPERATOR_STATUS",
@@ -63,6 +83,7 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
         "current_code_closed_forward_paper_trades":report["forward_trade_code_eras"]["current_source_closed_paper_trades"],
         "modeled_closed_trade_net_pnl_usd":paper.get("closed_trade_net_pnl_usd"),
         "paper_win_rate_pct":paper.get("win_rate_pct"),
+        "last_completed_simulated_paper_trade":last_trade,
         "actual_observed_final_funding_hours":report["checks"]["enough_unique_final_funding_hours"]["observed"],
         "paper_candle_status":report["checks"]["paper_data_current_at_inspection"]["observed"],
         "unmet_research_targets":report["unmet_research_targets"],
@@ -94,6 +115,7 @@ def format_operator_status(data: dict) -> str:
         f"Current-code completed simulated trades: {data['current_code_closed_forward_paper_trades']}",
         f"Simulated realized closed-trade net P&L (USD): {data['modeled_closed_trade_net_pnl_usd'] if data['modeled_closed_trade_net_pnl_usd'] is not None else 'UNKNOWN'}",
         f"Simulated win rate: {data['paper_win_rate_pct'] if data['paper_win_rate_pct'] is not None else 'UNKNOWN'}",
+        f"Last completed paper trade: {('NONE' if not data.get('last_completed_simulated_paper_trade') else (data['last_completed_simulated_paper_trade']['side'] + ' ' + str(data['last_completed_simulated_paper_trade']['contracts']) + ' contracts, entry ' + data['last_completed_simulated_paper_trade']['entry_simulated_fill_usd_per_btc'] + ', exit ' + data['last_completed_simulated_paper_trade']['exit_simulated_fill_usd_per_btc'] + ', ' + data['last_completed_simulated_paper_trade']['exit_reason'] + ', net USD ' + data['last_completed_simulated_paper_trade']['net_pnl_usd']))}",
         "Real orders: DISABLED. All values are read-only research.",
     ]
     if data["unmet_research_targets"]:
