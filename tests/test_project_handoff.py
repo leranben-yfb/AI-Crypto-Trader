@@ -26,7 +26,7 @@ class NewChatHandoffTests(unittest.TestCase):
             "ELMS-Check.cmd",
             "ELMS-Status.cmd",
             "ELMS-Trades.cmd",
-            "no real order",
+            "NOT a proven profitable automated futures strategy",
         ):
             with self.subTest(required=required):
                 self.assertIn(required.lower(),handoff.lower())
