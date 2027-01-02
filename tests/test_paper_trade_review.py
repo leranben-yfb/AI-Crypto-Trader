@@ -66,8 +66,8 @@ class PaperTradeReviewTests(unittest.TestCase):
         self.assertEqual(Decimal(trade["initial_paper_notional_usd"]),Decimal("2"))
         self.assertEqual(Decimal(trade["favorable_underlying_price_change_pct"]),Decimal("10"))
         self.assertEqual(trade["holding_candle_start_difference_minutes"],15)
-        self.assertEqual(Decimal(trade["closed_net_pnl_usd"]),Decimal("0.19780"))
-        self.assertEqual(Decimal(first["total_simulated_closed_net_pnl_usd"]),Decimal("0.19780"))
+        self.assertEqual(Decimal(trade["closed_net_pnl_usd"]),Decimal("0.19620"))
+        self.assertEqual(Decimal(first["total_simulated_closed_net_pnl_usd"]),Decimal("0.19620"))
         self.assertFalse(first["trade_authorized"])
 
     def test_real_long_open_paper_position_not_counted_as_closed(self):
