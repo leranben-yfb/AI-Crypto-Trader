@@ -1,0 +1,169 @@
+"""Prospective adaptive BTC simulated paper ledger, no retroactive P&L or orders."""
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+
+from adaptive_forward_paper import advance_adaptive_forward
+from crypto_market import PRODUCT_ID
+
+
+def bars(first=0,last=19,*,entry_open=None,profit_at=None,stop_at=None):
+    records=[]
+    for i in range(first,last+1):
+        price=100
+        low=97
+        high=103
+        close=100
+        if entry_open is not None and i==entry_open:
+            low=84
+            high=101
+            close=90
+        if profit_at is not None and i==profit_at:
+            low=88
+            high=102
+            close=90
+        if stop_at is not None and i==stop_at:
+            high=112
+            low=99
+            close=108
+        records.append({"start":i*900,"open":price,"high":high,"low":low,
+                        "close":close,"volume":1})
+    return records
+
+
+def history(rows):
+    asof=rows[-1]["start"]+900
+    return {"schema":1,"product_id":PRODUCT_ID,
+            "as_of_utc":datetime.fromtimestamp(asof,timezone.utc).isoformat(),
+            "timeframes":{"15m":rows,"1h":[],"4h":[],"1d":[]}}
+
+
+def journal(signal_close=20*900,seen=20*900+60):
+    return {"schema":1,"entries":[{
+        "research_only":True,"bar_close_unix":signal_close,
+        "bar_close_utc":datetime.fromtimestamp(signal_close,timezone.utc).isoformat(),
+        "observed_utc":datetime.fromtimestamp(seen,timezone.utc).isoformat(),
+        "research_source_sha256":"a"*64,"model":"BTC_TREND_CONFIRM_RESEARCH_0.1",
+        "action":"WATCH_SHORT",
+        "hypothetical_setup":{"reference_price":"100",
+                              "hypothetical_stop":"110",
+                              "hypothetical_target":"70"},
+        "reasons":["actual test observed setup"]
+    }]}
+
+
+class AdaptiveForwardPaperTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.path=Path(self.temp.name)/"adaptive.sqlite"
+        self.empty={"schema":1,"entries":[]}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_cycle(self,rows,signals=None,now=None):
+        return advance_adaptive_forward(history(rows),self.empty if signals is None else signals,
+            ledger_path=self.path,now_unix=(rows[-1]["start"]+900+60 if now is None else now))
+
+    def raw(self):
+        with sqlite3.connect(str(self.path)) as db:
+            state=json.loads(db.execute("SELECT state FROM adaptive_account WHERE id=1").fetchone()[0])
+            events=[(k,json.loads(p)) for k,p in db.execute(
+                "SELECT kind,payload FROM adaptive_events ORDER BY id")]
+        return state,events
+
+    def test_first_launch_starts_at_latest_real_closed_candle_no_backfill(self):
+        r=self.run_cycle(bars(last=19),journal(signal_close=15*900,seen=15*900+10))
+        self.assertEqual(r["status"],"ACTIVATED_FROM_LATEST_REAL_CANDLE")
+        self.assertEqual(r["processed_real_15m_bars"],0)
+        self.assertEqual(r["closed_trades"],0)
+        self.assertFalse(r["trade_authorized"])
+        state,events=self.raw()
+        self.assertEqual(state["sim"]["last_bar_start"],19*900)
+        self.assertEqual([k for k,_ in events],["ACTIVATED"])
+
+    def test_observed_short_enters_later_bar_and_next_bar_only_stop_proposal(self):
+        self.run_cycle(bars(last=19))
+        # BAR 20 closes, signal is observed shortly after BAR 20 opens,
+        # so it cannot fill until BAR 21 opens.
+        s=journal()
+        r=self.run_cycle(bars(last=20),s)
+        self.assertEqual(r["new_simulated_fills"],0)
+        r=self.run_cycle(bars(last=21,entry_open=21),s)
+        self.assertEqual(r["new_simulated_fills"],1)
+        self.assertTrue(r["open_position"])
+        self.assertGreaterEqual(r["adjustments"],1)
+        state,events=self.raw()
+        self.assertEqual(state["sim"]["position"]["side"],"SHORT")
+        self.assertEqual(Decimal(state["sim"]["position"]["stop"]),Decimal(110))
+        amendments=[p for k,p in events if k=="STOP_PROPOSED"]
+        self.assertTrue(amendments)
+        # BAR 21 closes at 22*900 and the monitor only observes it at
+        # 22*900+60; protection can be active no earlier than BAR 23.
+        self.assertEqual(amendments[-1]["effective_no_earlier_than"],23*900)
+        self.assertGreater(Decimal(amendments[-1]["proposed_stop"]),Decimal(0))
+        r=self.run_cycle(bars(last=22,entry_open=21),s)
+        self.assertEqual(r["current_stop"],"110")
+        self.assertEqual(r["new_simulated_fills"],0)
+        r=self.run_cycle(bars(last=23,entry_open=21),s)
+        self.assertLess(Decimal(r["current_stop"]),Decimal(110))
+        state,events=self.raw()
+        self.assertEqual(len([k for k,_ in events if k=="ENTRY"]),1)
+        self.assertEqual(len([k for k,_ in events if k=="STOP_EFFECTIVE"]),1)
+
+    def test_restart_deduplicates_same_candle_and_same_entry(self):
+        self.run_cycle(bars(last=19))
+        s=journal()
+        self.run_cycle(bars(last=20),s)
+        r=self.run_cycle(bars(last=21,entry_open=21),s)
+        state0,events0=self.raw()
+        self.assertEqual(r["new_simulated_fills"],1)
+        rerun=self.run_cycle(bars(last=21,entry_open=21),s)
+        self.assertEqual(rerun["processed_real_15m_bars"],0)
+        self.assertEqual(rerun["new_simulated_fills"],0)
+        self.assertEqual((state0,events0),self.raw())
+
+    def test_gap_fails_closed_without_partial_account_modification(self):
+        self.run_cycle(bars(last=19))
+        state0,events0=self.raw()
+        missing=bars(last=21)
+        missing=[row for row in missing if row["start"]!=20*900]
+        with self.assertRaisesRegex(ValueError,"Missing adaptive execution candle"):
+            self.run_cycle(missing,journal())
+        self.assertEqual((state0,events0),self.raw())
+
+    def test_pre_activation_trades_never_filled_and_no_synthetic_profit(self):
+        self.run_cycle(bars(last=19))
+        signal=journal(signal_close=18*900,seen=18*900+10)
+        r=self.run_cycle(bars(last=22,entry_open=21),signal)
+        self.assertFalse(r["open_position"])
+        self.assertEqual(r["new_simulated_fills"],0)
+        self.assertEqual(r["paper_equity_usd"],"10000")
+
+    def test_genuine_shadow_stop_can_exit_later_not_previous_candle(self):
+        self.run_cycle(bars(last=19))
+        signal=journal()
+        self.run_cycle(bars(last=20),signal)
+        self.run_cycle(bars(last=21,entry_open=21),signal)
+        self.run_cycle(bars(last=22,entry_open=21),signal)
+        outcome=self.run_cycle(bars(last=23,entry_open=21,stop_at=23),signal)
+        self.assertEqual(outcome["closed_trades"],1)
+        self.assertFalse(outcome["open_position"])
+        _,events=self.raw()
+        exits=[e for kind,e in events if kind=="EXIT"]
+        self.assertEqual(len(exits),1)
+        self.assertEqual(exits[0]["reason"],"STOP")
+
+    def test_no_broker_adapter_and_only_private_adaptive_ledger(self):
+        import adaptive_forward_paper as mod
+        self.assertFalse(hasattr(mod,"RESTClient"))
+        self.assertFalse(hasattr(mod,"create_order"))
+        self.assertFalse(hasattr(mod,"PaperLedger"))
+
+
+if __name__=="__main__":
+    unittest.main()
