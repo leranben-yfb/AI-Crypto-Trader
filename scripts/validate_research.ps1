@@ -94,7 +94,7 @@ try {
         Run-Checked "bounded_read_only_research" $python @(
             "run_research_session.py", "--key-file", $key,
             "--interval-seconds", "60", "--max-cycles", [string]$Cycles,
-            "--days", [string]$Days, "--equity", $PaperEquity
+            "--days", [string]$Days, "--equity", $PaperEquity, "--adaptive-shadow"
         )
         Run-Checked "offline_paper_health" $python @("run_paper_health.py")
         Run-Checked "offline_research_readiness" $python @("run_research_readiness.py")
