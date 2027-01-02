@@ -7,6 +7,14 @@
 **Open review:** https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1 (draft; keep it draft)  
 **GitHub CI:** `.github/workflows/tests.yml` runs Python 3.12 on **Windows and Linux**, plus Windows PowerShell 5.1 syntax/validation-logger checks. Consult the latest branch commit's checks for current test count and pass/fail, rather than relying on an old number.
 
+## January 2, 2027 — new forward adaptive research cycle prepared and enabled in GitHub
+
+**Important superseding rollout decision:** The owner specifically requested that the next monitoring run test dynamic position management rather than another static-only experiment. `ELMS-Monitor.cmd` and bounded `ELMS-Check.cmd` now include `--adaptive-shadow` to run a separate forward-only adaptive account AND independent same-start static-control account, alongside the original untouched baseline paper ledger. Every new account starts **FLAT** from its first truly completed candle at its actual LOCAL activation, and only records future genuinely observed signals. The prior original second open short remains in the original baseline and is NOT migrated or rewritten. The adaptive trial uses 15m candle close based R/ATR trailing proposals and explicitly future-effective protective levels; not actual real-time order-book streaming or real trading.
+
+**Nothing here has been installed or started on the owner's Windows machine yet.** GitHub source commits and CI cannot stop its currently running monitor. The owner must follow [ADAPTIVE_FORWARD_CYCLE.md](ADAPTIVE_FORWARD_CYCLE.md): Ctrl+C to stop foreground monitor, run `ELMS-Check.cmd` (fast-forward source + unit tests + bounded local read-only research and both forward trial activations), confirm SUCCESS, then reopen `ELMS-Monitor.cmd`. Avoid parallel checks, do not delete/reset private runtime files. `ELMS-Status.cmd` shows both new hypothetical cycles and effective/pending simulated stops.
+
+**New code boundaries:** `adaptive_forward_paper.py` (two separate SQLite accounts, atomic event/state transaction, source era pin, no historical signal backfill or retroactive stop), `adaptive_status.py` (read-only status), `dynamic_exit_shadow.py` (tested deterministic break-even/trailing policy), `orderbook_flow_shadow.py` (still offline only, no verified live futures depth). `research_signals.py`, `crypto_market.py`, `crypto_risk.py`, `paper_simulator.py` and the original `persistent_paper.py` remain unmodified. No live Coinbase orders.
+
 ## 1. Current operational phase
 
 The project is a **personal-use, read-only Coinbase BTC futures research monitor and persistent local hypothetical paper-trading simulator**. It is NOT connected to live exchange order placement. The current official BTC market-data research contract used by source code is `BIP-20DEC30-CDE` with **0.01 BTC contract multiplier**. Any future changes to the exchange product must follow independently verified specifications; a hardcoded product in research does not itself establish entitlement to real trading.
@@ -117,7 +125,7 @@ Even reaching 30 closed trades would be insufficient by itself for a statistical
 **Now, without touching the running process:**
 - [x] Implement standalone, disconnected BTC dynamic risk/exit shadow rule engine and deterministic tests (research-only, no active integration).
 - [x] Implement offline Coinbase Advanced Trade level2 snapshot/update parser with product-isolation, connection-wide sequence integrity and stale/crossed book refusal (`orderbook_flow_shadow.py`); no live connection yet.
-- [ ] Make adaptive exit shadow forward-persistent and restart-idempotent without changing the original fixed-stop paper account.
+- [x] Integrate distinct, forward-only, restart-idempotent adaptive and same-start fixed-control SQLite research accounts without altering the original fixed-stop account; they are not yet LOCAL activated until Windows check/restart.
 - [ ] Verify public futures level2 and trade-flow coverage for exact US futures contract before enabling subscriptions; connect the existing offline integrity/freshness parser only to contract-matched market data.
 - [x] Paper fill-level trade review, with direction, candles, stop/target, fees, notional, modeled returns and limitations.
 - [x] Correct heartbeat default to reflect 5-minute research scans.
@@ -132,9 +140,9 @@ Even reaching 30 closed trades would be insufficient by itself for a statistical
 
 ## 7. Safe new-chat handoff checklist
 
-In a new chat, say: **"Continue ELMS AI Crypto Trader from `leranben-yfb/AI-Crypto-Trader`, branch `feature/coinbase-readonly-foundation`. Read `docs/CURRENT_PROJECT_STATE.md`, `docs/DYNAMIC_RISK_RESEARCH.md`, and the open draft PR #1. Keep Coinbase orders disabled, leave the foreground monitor untouched, inspect latest GitHub Actions, and continue building forward-persistent adaptive risk shadow analysis with tests."**
+In a new chat, say: **"Continue ELMS AI Crypto Trader from `leranben-yfb/AI-Crypto-Trader`, branch `feature/coinbase-readonly-foundation`. Read `docs/CURRENT_PROJECT_STATE.md`, `docs/DYNAMIC_RISK_RESEARCH.md`, and the open draft PR #1. Keep Coinbase orders disabled, do not touch the Windows monitor except at operator-controlled restart, inspect latest GitHub Actions, and continue testing the paired dynamic-vs-static new forward cycle; order-book stream support remains unverified."**
 
-The new assistant should fetch this document AND current source files using GitHub tools, inspect latest CI and changed branch files, and not assume the manually reported 125 decisions / 1 closed paper short are still current. Ask for a fresh status only when necessary for a specific local-runtime inference. Never request private keys or ask the owner to publish `runtime/` files to GitHub.
+The new assistant should fetch this document AND current source files using GitHub tools, inspect latest CI and changed branch files, and not assume the manually reported 168 decisions / 1 closed paper short and second OPEN paper short are still current. Ask for a fresh status only when necessary for a specific local-runtime inference. Never request private keys or ask the owner to publish `runtime/` files to GitHub.
 
 An intentional Windows update procedure is: safely stop the single foreground monitor with Ctrl+C; run the existing `ELMS-Check.cmd` (fast-forward pull + bounded tests and read-only collection); confirm local success; then launch `ELMS-Monitor.cmd`. Avoid parallel monitor/check sessions. `ELMS-Status.cmd` and `ELMS-Trades.cmd` inspect locally without altering the running process.
 
