@@ -37,7 +37,11 @@ def inspect_adaptive(ledger_path: Path=Path("runtime/adaptive_paper_v1.sqlite"))
     if [p for k,p in events if k=="EXIT"]!=sim.trades:
         raise ValueError("Adaptive exit history differs")
     last_risk=next((p for k,p in reversed(events) if k=="RISK_OBSERVED"),None)
-    return {**base,"status":"FORWARD_ADAPTIVE_RESEARCH_ACTIVE",
+    kind=data["policy"]
+    return {**base,"status":("FORWARD_ADAPTIVE_RESEARCH_ACTIVE" if
+                            kind=="BTC_ADAPTIVE_15M_SHADOW_V1" else
+                            "FORWARD_FIXED_CONTROL_ACTIVE"),
+            "research_policy":kind,
             "activated_after_candle_start_unix":data["activated_after_bar_start"],
             "last_processed_candle_start_unix":sim.last_bar_start,
             "closed_simulated_trades":len(sim.trades),
