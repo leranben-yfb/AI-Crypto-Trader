@@ -11,11 +11,11 @@ if not exist "%USERPROFILE%\Desktop\CBONE\cdp_api_key.json" (
 )
 echo.
 echo ELMS BTC RESEARCH MONITOR - no live Coinbase orders
-echo Paper account and funding journal will be updated locally.
+echo Original fixed-stop benchmark and NEW independent adaptive BTC paper cycle both run locally.\necho Adaptive stops are hypothetical and managed on completed real 15m candles; NO live orders.
 echo Keep this window OPEN; press Ctrl+C to stop.
 echo Do NOT run other paper/funding monitors simultaneously.
 echo.
-".venv\Scripts\python.exe" run_research_session.py --key-file "%USERPROFILE%\Desktop\CBONE\cdp_api_key.json" --interval-seconds 300 --days 2 --equity 10000
+".venv\Scripts\python.exe" run_research_session.py --key-file "%USERPROFILE%\Desktop\CBONE\cdp_api_key.json" --interval-seconds 300 --days 2 --equity 10000 --adaptive-shadow
 echo.
 echo Monitor ended. No live trading was enabled.
 :done
