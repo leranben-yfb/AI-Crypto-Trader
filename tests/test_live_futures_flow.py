@@ -102,8 +102,9 @@ class FlowResearchTests(unittest.TestCase):
         messages=subscribe_messages()
         self.assertEqual([x["channel"] for x in messages],
                          ["level2","market_trades","heartbeats"])
-        self.assertEqual({tuple(x["product_ids"]) for x in messages},
-                         {(PRODUCT_ID,)})
+        self.assertEqual({tuple(x["product_ids"]) for x in messages
+                          if x["channel"]!="heartbeats"}, {(PRODUCT_ID,)})
+        self.assertNotIn("product_ids", messages[-1])
         self.assertTrue(PUBLIC_HOST.startswith("wss://"))
         self.assertFalse(any("jwt" in x or "key" in x for x in messages))
         with self.assertRaisesRegex(ValueError,"exact"):
