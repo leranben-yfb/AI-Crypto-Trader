@@ -130,6 +130,9 @@ def format_operator_status(data: dict) -> str:
           data["public_futures_order_flow"]["status"],
         "Live public flow risk flags: "+
           str(data["public_futures_order_flow"].get("live_paper_risk_flags",["NOT_VERIFIED"])),
+        "Original fixed-paper live futures flow warnings: "+
+          str(data["public_futures_order_flow"].get(
+            "original_fixed_paper_flow_risk_flags",["NOT_VERIFIED"])),
         "New-cycle adaptive vs fixed equity USD: "+
           str(data["adaptive_research"].get("hypothetical_equity_usd","UNKNOWN"))+" vs "+
           str(data["new_cycle_fixed_control"].get("hypothetical_equity_usd","UNKNOWN")),
