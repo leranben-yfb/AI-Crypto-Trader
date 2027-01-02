@@ -68,6 +68,8 @@ class ShadowLevel2Book:
         return stamp
 
     def ingest(self, envelope: dict) -> dict:
+        if self.invalid:
+            raise ValueError("Broken book must reset its connection before reuse")
         if not isinstance(envelope,dict):
             self.invalid=True
             raise ValueError("Invalid WebSocket envelope")
