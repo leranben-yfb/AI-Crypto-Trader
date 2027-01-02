@@ -51,6 +51,8 @@ def atr14(bars: list[Bar], current_index: int) -> Decimal | None:
 def _asof_trend(bars: list[Bar], candle_close: int, step: int) -> str | None:
     # No future lookahead: higher timeframes must have FINISHED already.
     older=[b for b in bars if b.start+step<=candle_close]
+    if not older or candle_close-(older[-1].start+step)>=step:
+        return None
     contiguous=latest_contiguous_bars(older,step)
     result=metrics(contiguous)
     return result["trend"] if result.get("status")=="OK" else None
@@ -243,7 +245,8 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                 processed+=1
                 for fill in fills:
                     _append(db,candle.start,fill["type"],fill)
-                    new_fills+=1
+                    if fill["type"] in ("ENTRY","EXIT"):
+                        new_fills+=1
                     if fill["type"]=="ENTRY":
                         if pending is None:
                             raise ValueError("Adaptive entry lacks observed signal")
