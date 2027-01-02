@@ -7,6 +7,7 @@ from pathlib import Path
 
 from crypto_market import PRODUCT_ID
 from run_live_futures_flow import DEFAULT_STATUS
+from live_flow_sample_archive import inspect_sample_archive
 
 
 def inspect_stream_status(path: Path=DEFAULT_STATUS,*,now: datetime | None=None,
@@ -18,9 +19,11 @@ def inspect_stream_status(path: Path=DEFAULT_STATUS,*,now: datetime | None=None,
     if now.tzinfo is None or now.utcoffset().total_seconds()!=0:
         raise ValueError("UTC required")
     path=Path(path)
+    archive=inspect_sample_archive(path.with_name("futures_flow_samples.sqlite"))
     if not path.exists():
         return {"mode":"LIVE_FUTURES_FLOW_STATUS_INSPECTION_ONLY",
                 "status":"NOT_STARTED","trade_authorized":False,
+                "historical_public_flow_samples":archive["samples"],
                 "contract_product":PRODUCT_ID,
                 "notice":"No local public BTC futures stream report exists."}
     obj=json.loads(path.read_text(encoding="utf-8"))
@@ -46,6 +49,8 @@ def inspect_stream_status(path: Path=DEFAULT_STATUS,*,now: datetime | None=None,
             "stream_state":obj.get("stream_state"),
             "depth_status":obj.get("depth_status"),
             "connection_attempts":obj.get("session_connection_attempts"),
+            "historical_public_flow_samples":archive["samples"],
+            "verified_book_sample_observations":archive.get("verified_stream_samples",0),
             "public_websocket_envelopes":obj.get("processed_public_ws_envelopes"),
             "best_bid":obj.get("best_bid") if verified else None,
             "best_ask":obj.get("best_ask") if verified else None,
@@ -74,6 +79,8 @@ def main():
         print("Product:",r["contract_product"])
         for key,label in (("stream_state","WebSocket"),
                           ("age_seconds","Last local report age in seconds"),
+                          ("historical_public_flow_samples","Saved actual public flow samples"),
+                          ("verified_book_sample_observations","Verified futures depth samples"),
                           ("best_bid","Verified bid"),("best_ask","Verified ask"),
                           ("spread_bps","Verified spread bps"),
                           ("resting_book_imbalance","Resting quantity imbalance"),
