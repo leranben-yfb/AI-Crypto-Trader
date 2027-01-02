@@ -183,6 +183,10 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
             raise
         except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError):
             last_error="UNVERIFIED_PUBLIC_WS_STREAM_FAILURE"
+            # Drop all previously accepted quotes/trades as soon as the feed
+            # fails. Never publish a stale book as if still independently
+            # verified after an exception or disconnection.
+            state.reset()
             publish("UNVERIFIED_PUBLIC_FEED_RETRYING")
         finally:
             if sock is not None:
