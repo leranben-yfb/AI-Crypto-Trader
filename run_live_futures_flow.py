@@ -22,12 +22,14 @@ from pathlib import Path
 from crypto_market import PRODUCT_ID
 from live_futures_flow_research import FuturesFlowResearch, summarize_position_flow_risk
 from adaptive_status import inspect_adaptive
+from original_paper_side import inspect_original_paper_side
 from live_flow_sample_archive import append_market_research_sample
 
 PUBLIC_HOST="wss://advanced-trade-ws.coinbase.com"
 CHANNELS=("level2","market_trades","heartbeats")
 DEFAULT_STATUS=Path("runtime/futures_flow_status.json")
 DEFAULT_PAPER=Path("runtime/adaptive_paper_v1.sqlite")
+DEFAULT_BASELINE=Path("runtime/paper_account.sqlite")
 DEFAULT_SAMPLES=Path("runtime/futures_flow_samples.sqlite")
 
 
@@ -57,7 +59,8 @@ def save_status(path: Path, record: dict) -> None:
 
 def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
             connection: int, observations: int, last_error_code=None,
-            paper_ledger: Path=DEFAULT_PAPER) -> dict:
+            paper_ledger: Path=DEFAULT_PAPER,
+            baseline_ledger: Path=DEFAULT_BASELINE) -> dict:
     report=state.inspect(now=clock())
     try:
         position=inspect_adaptive(paper_ledger)
@@ -69,7 +72,16 @@ def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
                        "status":"LOCAL_PAPER_POSITION_READ_UNAVAILABLE",
                        "trade_authorized":False,"stop_adjustment_authorized":False,
                        "risk_flags":["PAPER_STATE_UNVERIFIED"]}
+    try:
+        original=inspect_original_paper_side(baseline_ledger)
+        original_risk=summarize_position_flow_risk(report,original)
+    except (ValueError,KeyError,TypeError,sqlite3.Error,OSError):
+        original_risk={"mode":"PAPER_POSITION_LIVE_FLOW_ALERTS_ONLY",
+                       "status":"ORIGINAL_PAPER_READ_UNAVAILABLE",
+                       "trade_authorized":False,"stop_adjustment_authorized":False,
+                       "risk_flags":["PAPER_STATE_UNVERIFIED"]}
     return {**report,
+            "original_fixed_paper_flow_risk":original_risk,
             "open_paper_position_flow_risk":position_risk,
             "stream_state":stream_state,
             "session_connection_attempts":connection,
@@ -81,6 +93,7 @@ def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
 
 def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
                      paper_ledger: Path=DEFAULT_PAPER,
+                     baseline_ledger: Path=DEFAULT_BASELINE,
                      samples_path: Path | None=DEFAULT_SAMPLES,
                      product_id: str=PRODUCT_ID,
                      max_sessions: int | None=None,
@@ -126,7 +139,8 @@ def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
         result=_status(state,clock=clock,stream_state=status,
                        connection=sessions,observations=messages,
                        last_error_code=last_error,
-                       paper_ledger=paper_ledger)
+                       paper_ledger=paper_ledger,
+                       baseline_ledger=baseline_ledger)
         save_status(status_path,result)
         if samples_path is not None:
             append_market_research_sample(samples_path,result)
@@ -209,6 +223,7 @@ def main() -> int:
     parser=argparse.ArgumentParser(description="ELMS public futures streaming book risk research ONLY")
     parser.add_argument("--status-path",type=Path,default=DEFAULT_STATUS)
     parser.add_argument("--paper-ledger",type=Path,default=DEFAULT_PAPER)
+    parser.add_argument("--baseline-ledger",type=Path,default=DEFAULT_BASELINE)
     parser.add_argument("--samples-path",type=Path,default=DEFAULT_SAMPLES)
     parser.add_argument("--max-sessions",type=int,default=None)
     parser.add_argument("--max-messages",type=int,default=None)
@@ -218,6 +233,7 @@ def main() -> int:
     try:
         supervise_stream(status_path=args.status_path,
                          paper_ledger=args.paper_ledger,
+                         baseline_ledger=args.baseline_ledger,
                          samples_path=args.samples_path,
                          max_sessions=args.max_sessions,max_messages=args.max_messages)
     except KeyboardInterrupt:
