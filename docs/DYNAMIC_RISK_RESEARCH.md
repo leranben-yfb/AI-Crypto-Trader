@@ -1,6 +1,6 @@
 # Adaptive BTC risk management — staged research plan
 
-**Status January 2, 2027:** A deterministic, disconnected **shadow stop engine** has been implemented in `dynamic_exit_shadow.py`; its initial component tests are in `tests/test_dynamic_exit_shadow.py`. **It is NOT wired to the active monitor, local paper account, any Coinbase API, live order book or live exchange orders.** Its presence in GitHub does not mean that the Windows bot is currently dynamically protecting a position.
+**Updated January 2, 2027:** The isolated stop engine in `dynamic_exit_shadow.py` is now integrated into a **separate forward-only adaptive paper account** via `adaptive_forward_paper.py` and the Windows launchers' explicit `--adaptive-shadow` option. It starts FLAT from the first local genuine 15m activation checkpoint, alongside a new same-start fixed-stop control, while preserving the historical original fixed-stop account. **The user must still stop/check/restart on Windows to begin the actual local trial.** No real orders, live WebSocket order book, exchange protective stops or authenticated trading are enabled. See [ADAPTIVE_FORWARD_CYCLE.md](ADAPTIVE_FORWARD_CYCLE.md).
 
 ## Operator intent and why this is staged
 
@@ -24,7 +24,7 @@ Coinbase Advanced Trade official documentation: https://docs.cdp.coinbase.com/co
 5. Stops may **tighten only**, never widen. Targets stay as originally proposed in this initial experiment. Trend contradictions in 15m/1h produce a **risk warning**, not an automatic untested early liquidation.
 6. No added contracts, leverage increases, simulated retroactive exits, funding cash assumptions or live order permissions. The source model/risk fingerprint, currently running strategy, existing local paper SQLite and saved results remain unchanged.
 
-**Important caveats:** This is a *research primitive*, not yet a continuously running/validated adaptive position manager; it does not include a 24/7 stream adapter, persistent restart-safe shadow state, full order-book reconstruction, verified futures trade flow, exchange stop replacement/reconciliation, gap-risk liquidation control or proof of positive trading expectancy.
+**Important caveats:** The integrated forward paper test does **not yet prove continuous intrabar management**; it does not include a 24/7 stream adapter, full order-book reconstruction, verified futures trade flow, exchange stop replacement/reconciliation, gap-risk liquidation control or proof of positive trading expectancy.
 
 ## Disconnected futures order-book research core (January 2, 2027)
 
@@ -34,7 +34,7 @@ The parser handles snapshot and absolute level-size updates, tracks **connection
 
 ## Next milestones before active adaptation
 
-1. **Persistent parallel shadow recorder** using only already genuinely collected closed candles and entry source metadata, isolated from `runtime/paper_account.sqlite`. Guarantee at-most-once effects per candle, unique strategy version/entry ID attribution, source-timestamp discipline, and crash/restart continuity.
+1. **Implemented:** Persistent independent matched adaptive and fixed-control accounts with forward-only genuine entry observations, no retrospective fills, at-most-once per candle, source-era metadata, policy code hash and atomic SQLite restart continuity. The local Windows restart/first-run integration still needs user confirmation.
 2. **Fair chronological A/B:** compare original fixed stop/target vs prospective break-even, ATR trailing and a future hybrid. Count *net* closed returns after both entry/exit modeled fees and gap slippage, drawdowns, exit distribution, premature exits and temporal samples. No hindsight optimization and no erased old-source trade history.
 3. **Public futures market-depth validation:** verify Coinbase's exact US futures contract on public level2/market_trades WebSocket; connect the already isolated snapshot/update, reconnect invalidation, staleness, spread and imbalance logic to a supervised **read-only live stream**. Add aggressor and traded-notional analysis only when valid contemporaneous product-matched trade data are available. When data is missing or stale, mark UNKNOWN and fail closed; never use BTC-USD spot order book to drive futures trades without an explicit and validated separate cross-market hypothesis.
 4. **Protective-risk safety layer:** research the exact account-specific futures order permissions, margin, maintenance/liquidation, order types, stop/reduce-only semantics, restart reconciliation, unknown ack/partial fills, cash funding settlement, and what happens if network or PC dies. Local simulated trailing stops have no protection while offline.
@@ -42,4 +42,4 @@ The parser handles snapshot and absolute level-size updates, tracks **connection
 
 ## Future new chat
 
-Read this file alongside [CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md) and the current draft GitHub PR #1. Then inspect tests and latest CI, and continue building the **parallel persistent shadow adapter**, not an unreviewed change to `paper_simulator.py`, `persistent_paper.py`, or the trading strategy. Retain the existing monitor's current evidence series.
+Read this file alongside [CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md) and the current draft GitHub PR #1. Then inspect tests and latest CI; first verify that the owner-controlled Windows local adaptive test cycle has successfully activated, then continue validating new prospective dynamic-vs-fixed paper evidence. Never modify the original `paper_simulator.py`, `persistent_paper.py`, or model to force a trade. Retain the existing monitor's current evidence series.
