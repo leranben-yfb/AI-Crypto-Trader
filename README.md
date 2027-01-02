@@ -1,8 +1,36 @@
 # ELMS Crypto Agent — AI Bitcoin Futures Trading System
 
-**Status:** Design specification / not yet implemented  
+**Status as of January 1, 2027:** Implemented **READ-ONLY Coinbase BTC futures market research + local hypothetical paper simulator**. **NO live order submission, funded brokerage execution, or validated profitable edge.** This README also retains the original long-term *design proposal*, not a description of already completed live trading functionality.  
 **Established:** 2026-11-06  
-**Repository:** `leranben-yfb/AI-Crypto-Trader`
+**Repository:** `leranben-yfb/AI-Crypto-Trader`  
+**Active development:** `feature/coinbase-readonly-foundation`, [draft PR #1](https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1).  
+**Canonical current state / cross-chat handoff:** [docs/CURRENT_PROJECT_STATE.md](docs/CURRENT_PROJECT_STATE.md) — this is the first place to read before continuing development.
+
+### Next research capability: continuous PUBLIC BTC futures order-book / tape streaming
+
+**January 2, 2027: An independent, genuinely network-connected READ-ONLY WebSocket collector is now implemented in `run_live_futures_flow.py`.** It subscribes to public Coinbase Advanced Trade `level2`, `market_trades` and `heartbeats`, requiring a properly sequenced and fresh full snapshot **explicitly for `BIP-20DEC30-CDE`** before showing same-contract futures risk metrics. It never substitutes spot BTC-USD. It continuously processes every received frame, samples depth/spread/aggressor risk approximately every 5 seconds, records a bounded sanitized local status and append-only public market samples, and cross-references the open *hypothetical adaptive paper position* **read-only** to flag adverse flow or data-quality deterioration.
+
+The existing running `ELMS-Monitor.cmd` is **not interrupted** and continues its paper management based on completed 15m OHLC. The public stream runs in a separate supervised foreground window opened with **`ELMS-OrderFlow.cmd`** after the owner updates the local checkout. Inspect it via **`ELMS-OrderFlow-Status.cmd`** or the standard `ELMS-Status.cmd`. The code is committed, but **actual futures level2 availability has NOT been verified on the user's PC yet**, and a public WebSocket connection is not proof of a supported contract-specific book. `docs/LIVE_FUTURES_ORDERFLOW.md` contains rollout details, failure statuses and limitations.
+
+**Order-book risk alerts do NOT yet adjust simulated stops or authorize real futures orders.** Contract mapping, market-data continuity, causal fill studies, partial fills and margin/stop implementation must be validated before any risk-reducing intrabar paper execution experiments; the 15m adaptive model is separate. No Coinbase credentials or trade privileges are supplied to the public stream.
+
+### Current rollout: forward adaptive BTC risk test
+
+**January 2, 2027: a genuine forward-only dynamic stop research cycle is now integrated and enabled in the Windows launchers.** The original historical fixed-stop account is preserved. Two **new, independent, identically activated $10,000 hypothetical test accounts** collect future genuine observed entry signals: one adaptive break-even/ATR trailing stop and one matching static control. On newly completed 15m bars, adaptive risk is reevaluated and any proposed stop tightening takes effect only on a **future** candle opening after the proposal was actually observed. No retroactive trades or fills are made. Trading strategies have NOT been proven profitable and real Coinbase order placement remains disabled.
+
+**Read [docs/ADAPTIVE_FORWARD_CYCLE.md](docs/ADAPTIVE_FORWARD_CYCLE.md) before restarting.** Deployment must be performed by the owner on the Windows machine: stop the one existing monitor via Ctrl+C, run `ELMS-Check.cmd` to pull, run tests and initialize the forward trial, then restart `ELMS-Monitor.cmd` after SUCCESS. Existing private `runtime/` data and prior open original paper position are not reset or merged. The newly created adaptive account starts flat with zero trades and cannot carry forward an earlier open baseline position. `ELMS-Status.cmd` now displays both new test accounts separately.
+
+**Still not available:** a verified US Coinbase futures level2 live order-book subscriber, intrabar/sub-second market data management, protective exchange stops, partial position reduction and account-specific liquidation/funding settlement. The 5-minute read-only monitor evaluates genuinely completed 15m OHLC, not continuously streamed quotes. The experimental offline `orderbook_flow_shadow.py` is NOT yet connected to a live exchange feed.
+
+### What works today
+
+The foreground Windows `ELMS-Monitor.cmd` collects read-only Coinbase BTC candle data, logs genuinely observed research decisions, maintains a **separate hypothetical** SQLite paper account, archives fetched OHLC and records published finalized funding observations. The monitor runs approximately every five minutes while the computer is awake. The original fixed research model remains unchanged, and *every research decision and hypothetical fill lacks real trading authorization*.
+
+`ELMS-Status.cmd` inspects saved research progress and model-confirmation blockers without restarting the monitor. `ELMS-Trades.cmd` opens the new **read-only** trade-level simulated entry/exit report. The detailed CLI is `run_paper_trade_review.py --last 5` (optional `--json`). These tools **do not contact Coinbase or modify the paper account**.
+
+The latest owner-provided historical paper snapshot (Jan 1, 2027) was 125 actual recorded 15m decisions, 107 same-model decisions, 11 WATCH_SHORT signals, one **closed hypothetical short**, and +$15.22 modeled net cash P&L; this is a *stale manual status snapshot*, not live brokerage performance or proof of edge. The repository does **not** contain the owner's private account, credentials, or local runtime journals. For current results use the local status/trade tools.
+
+`ELMS-Check.cmd` performs a supervised validation, including fast-forward Git pull; **stop the monitor first**, as running both would conflict on the paper/funding locks. Code-only updates do not automatically change an already running monitor. GitHub Actions runs the independent Windows/Linux unit and offline historical tests. See the handoff document for validation history, exact files, outstanding safety blockers and next development priorities.
 
 > This document records the trading-system design discussed on 2026-11-06. The parameters are *proposed starting assumptions*, not demonstrated trading edges or authorization for live leveraged trading. Do not enable live execution until venue, account, API, controls, and simulation gates are verified.
 

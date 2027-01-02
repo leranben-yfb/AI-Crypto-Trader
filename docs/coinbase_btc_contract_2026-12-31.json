@@ -1,0 +1,27 @@
+{
+  "source": "Connected Coinbase read-only product details (CDE US futures), sampled December 31 2026. Market snapshot, not account trading approval or current future rate.",
+  "observed_at_utc": "2026-12-31T18:15:00Z",
+  "product_id": "BIP-20DEC30-CDE",
+  "product_type": "FUTURE",
+  "price_increment": "5",
+  "future_product_details": {
+    "contract_code": "BIP",
+    "contract_display_name": "BTC Perp",
+    "contract_expiry": "2089-12-30T16:00:00Z",
+    "contract_expiry_type": "EXPIRING",
+    "contract_root_unit": "BTC",
+    "contract_size": "0.01",
+    "funding_interval": "3600s",
+    "funding_rate": "0.000018",
+    "funding_time": "2026-12-31T18:00:00Z",
+    "intraday_margin_rate": {
+      "long_margin_rate": "0.100079",
+      "short_margin_rate": "0.0999811"
+    },
+    "overnight_margin_rate": {
+      "long_margin_rate": "0.21025",
+      "short_margin_rate": "0.256625"
+    },
+    "venue": "cde"
+  }
+}

@@ -1,0 +1,53 @@
+name: Python read-only research tests
+
+on:
+  push:
+    branches: [main, feature/coinbase-readonly-foundation]
+  pull_request:
+
+jobs:
+  unittest:
+    name: Python 3.12 (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SDK
+        run: python -m pip install -r requirements.txt
+      - name: Unit tests (mocked, no credentials)
+        run: python -m unittest discover -s tests -v
+      - name: Compare fixed BTC research models on archived market-only fixture (no credentials)
+        run: python run_research_model_comparison.py --history-file research_samples/btc_cde_3d_20261231_1800_utc.json --equity 10000 --later-fraction 0.30
+
+  windows:
+    name: Python 3.12 and PowerShell syntax (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install SDK
+        run: python -m pip install -r requirements.txt
+      - name: Unit tests (no credentials or real orders)
+        run: python -m unittest discover -s tests -v
+      - name: PowerShell 5.1 validation script syntax
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'scripts/validate_research.ps1').Path,
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List | Out-String | Write-Host
+            exit 1
+          }
+          Write-Host "Validation script parses under Windows PowerShell 5.1."
+      - name: PowerShell 5.1 validation logger file-write regression
+        shell: powershell
+        run: .\\scripts\\test_validation_logging.ps1
