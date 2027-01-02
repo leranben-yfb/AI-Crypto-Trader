@@ -13,6 +13,15 @@ if not exist ".venv\Scripts\python.exe" (
   echo Python virtual environment not present.
   goto done
 )
+".venv\Scripts\python.exe" -c "import websocket" >nul 2>&1
+if errorlevel 1 (
+  echo Installing public WebSocket dependency in existing Python venv.
+  ".venv\Scripts\python.exe" -m pip install "websocket-client>=1.8,<2"
+  if errorlevel 1 (
+    echo WebSocket dependency installation failed. Existing ELMS-Monitor.cmd is unaffected.
+    goto done
+  )
+)
 ".venv\Scripts\python.exe" run_live_futures_flow.py
 echo.
 echo Futures market-depth research process ended.
