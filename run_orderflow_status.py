@@ -60,6 +60,9 @@ def inspect_stream_status(path: Path=DEFAULT_STATUS,*,now: datetime | None=None,
             "live_paper_risk_flags":(
                 (obj.get("open_paper_position_flow_risk") or {}).get("risk_flags")
                 if verified else ["UNVERIFIED_OR_STALE_FUTURES_FEED"]),
+            "original_fixed_paper_flow_risk_flags":(
+                (obj.get("original_fixed_paper_flow_risk") or {}).get("risk_flags")
+                if verified else ["UNVERIFIED_OR_STALE_FUTURES_FEED"]),
             "last_error_code":obj.get("last_error_code"),
             "important":"Public market-depth/flow data do NOT adjust the simulated protective stop or authorize real Coinbase orders."}
 
@@ -85,7 +88,8 @@ def main():
                           ("spread_bps","Verified spread bps"),
                           ("resting_book_imbalance","Resting quantity imbalance"),
                           ("executed_trade_imbalance","Trade aggressor imbalance"),
-                          ("live_paper_risk_flags","Paper position risk alerts"),
+                          ("live_paper_risk_flags","Adaptive paper position risk alerts"),
+                          ("original_fixed_paper_flow_risk_flags","Original fixed paper risk alerts"),
                           ("last_error_code","Sanitized error code")):
             if key in r:
                 print(label+":",r[key])
