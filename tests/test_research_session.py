@@ -139,6 +139,50 @@ class CombinedResearchSessionTests(unittest.TestCase):
         self.assertEqual(self.messages,[])
         self.assertEqual(inspect_heartbeat(self.heartbeat)["status"],"HALTED")
 
+    def test_new_adaptive_flag_uses_saved_real_market_history_and_observations(self):
+        state={**paper(),"market_history_checkpoint":"runtime/saved_real.json"}
+        test_result={"status":"FORWARD_SIMULATION_ONLY","open_position":True,
+                     "closed_trades":0,"paper_equity_usd":"10000",
+                     "current_stop":"99","adjustments":1,"new_simulated_fills":1,
+                     "processed_real_15m_bars":1}
+        with patch("run_research_session.synchronize_once",return_value=state), \
+             patch("run_research_session.collect_latest",return_value=funding()), \
+             patch("run_research_session.load_history",return_value={"schema":1}) as archive, \
+             patch("run_research_session.load_journal",return_value={"schema":1,"entries":[]}) as journal, \
+             patch("run_research_session.advance_adaptive_forward",
+                   return_value=test_result) as adaptive:
+            r=self.start(max_cycles=1,adaptive_shadow=True,
+                         adaptive_path=Path(self.tmp.name)/"adaptive.sqlite")
+        self.assertEqual(r[0]["adaptive_paper_open_position"],True)
+        self.assertEqual(r[0]["adaptive_paper_new_stop_proposals"],1)
+        self.assertEqual(r[0]["adaptive_paper_new_fills"],1)
+        self.assertFalse(r[0]["adaptive_trade_authorized"])
+        archive.assert_called_once()
+        journal.assert_called_once()
+        adaptive.assert_called_once()
+
+    def test_adaptive_gap_halts_with_sanitized_stage_never_ordering(self):
+        state={**paper(),"market_history_checkpoint":"runtime/saved_real.json"}
+        with patch("run_research_session.synchronize_once",return_value=state), \
+             patch("run_research_session.collect_latest",return_value=funding()), \
+             patch("run_research_session.load_history",return_value={"schema":1}), \
+             patch("run_research_session.load_journal",return_value={"schema":1,"entries":[]}), \
+             patch("run_research_session.advance_adaptive_forward",
+                   side_effect=ValueError("Missing adaptive execution candle")):
+            with self.assertRaisesRegex(ValueError,"Missing adaptive"):
+                self.start(max_cycles=1,adaptive_shadow=True)
+        self.assertEqual(inspect_heartbeat(self.heartbeat)["status"],"HALTED")
+        details=json.loads(self.heartbeat.with_name("research_last_failure.json").read_text())
+        self.assertEqual(details["failed_stage"],"adaptive_paper_sync")
+
+    def test_adaptive_shadow_disabled_by_default_for_existing_code_tests(self):
+        with patch("run_research_session.synchronize_once",return_value=paper()), \
+             patch("run_research_session.collect_latest",return_value=funding()), \
+             patch("run_research_session.advance_adaptive_forward") as adaptive:
+            r=self.start(max_cycles=1)
+        self.assertNotIn("adaptive_paper_status",r[0])
+        adaptive.assert_not_called()
+
     def test_runner_has_no_trading_adapter(self):
         import run_research_session
         self.assertFalse(hasattr(run_research_session,"create_order"))
