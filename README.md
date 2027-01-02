@@ -6,6 +6,14 @@
 **Active development:** `feature/coinbase-readonly-foundation`, [draft PR #1](https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1).  
 **Canonical current state / cross-chat handoff:** [docs/CURRENT_PROJECT_STATE.md](docs/CURRENT_PROJECT_STATE.md) — this is the first place to read before continuing development.
 
+### Current rollout: forward adaptive BTC risk test
+
+**January 2, 2027: a genuine forward-only dynamic stop research cycle is now integrated and enabled in the Windows launchers.** The original historical fixed-stop account is preserved. Two **new, independent, identically activated $10,000 hypothetical test accounts** collect future genuine observed entry signals: one adaptive break-even/ATR trailing stop and one matching static control. On newly completed 15m bars, adaptive risk is reevaluated and any proposed stop tightening takes effect only on a **future** candle opening after the proposal was actually observed. No retroactive trades or fills are made. Trading strategies have NOT been proven profitable and real Coinbase order placement remains disabled.
+
+**Read [docs/ADAPTIVE_FORWARD_CYCLE.md](docs/ADAPTIVE_FORWARD_CYCLE.md) before restarting.** Deployment must be performed by the owner on the Windows machine: stop the one existing monitor via Ctrl+C, run `ELMS-Check.cmd` to pull, run tests and initialize the forward trial, then restart `ELMS-Monitor.cmd` after SUCCESS. Existing private `runtime/` data and prior open original paper position are not reset or merged. The newly created adaptive account starts flat with zero trades and cannot carry forward an earlier open baseline position. `ELMS-Status.cmd` now displays both new test accounts separately.
+
+**Still not available:** a verified US Coinbase futures level2 live order-book subscriber, intrabar/sub-second market data management, protective exchange stops, partial position reduction and account-specific liquidation/funding settlement. The 5-minute read-only monitor evaluates genuinely completed 15m OHLC, not continuously streamed quotes. The experimental offline `orderbook_flow_shadow.py` is NOT yet connected to a live exchange feed.
+
 ### What works today
 
 The foreground Windows `ELMS-Monitor.cmd` collects read-only Coinbase BTC candle data, logs genuinely observed research decisions, maintains a **separate hypothetical** SQLite paper account, archives fetched OHLC and records published finalized funding observations. The monitor runs approximately every five minutes while the computer is awake. The original fixed research model remains unchanged, and *every research decision and hypothetical fill lacks real trading authorization*.
