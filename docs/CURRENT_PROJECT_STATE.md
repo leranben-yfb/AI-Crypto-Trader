@@ -72,7 +72,7 @@ The owner later provided a second saved INTENT and ENTRY (NO EXIT recorded in th
 | Exit | **NOT OBSERVED** in the owner's latest paper events |
 | Latest monitor equity | **$10,016.802448089157100** at scan 445 (not a closed-trade profit) |
 
-The owner now requests **continuous adaptive risk evaluation**: tightening stops, price break-even, ATR trailing, order-book depth and directional flow. A shadow research primitive exists in `dynamic_exit_shadow.py`, but it is **NOT deployed to the foreground monitor or active paper ledger**, not a persistent service, and not a validated futures level2 subscriber. See [DYNAMIC_RISK_RESEARCH.md](DYNAMIC_RISK_RESEARCH.md). **The current open short's original stop/target are NOT auto-adjusted**.
+The owner now requests **continuous adaptive risk evaluation**: tightening stops, price break-even, ATR trailing, order-book depth and directional flow. A shadow research primitive exists in `dynamic_exit_shadow.py`, and a disconnected futures-only depth parsing core in `orderbook_flow_shadow.py`, but neither is **deployed to the foreground monitor or active paper ledger**. There is still no persistent adaptive research service or validated live futures level2 subscription. See [DYNAMIC_RISK_RESEARCH.md](DYNAMIC_RISK_RESEARCH.md). **The current open short's original stop/target are NOT auto-adjusted**.
 
 **Crucial interpretation:** timestamps in the simulator are **15-minute candle starts**, NOT actual intrabar execution timestamps. Entry/exit and stops are bar-based estimates, not Coinbase orders. No actual margin deposit, leverage, maintenance/liquidation risk, financing/funding cash postings, order book execution, or guaranteed protective stop has been verified. The initial 9.82% ratio is *not actual exchange leverage*. One profitable trade is **not** sufficient evidence of an edge; the 100% paper win rate is simply 1 winner out of 1 closed trade.
 
@@ -116,8 +116,9 @@ Even reaching 30 closed trades would be insufficient by itself for a statistical
 
 **Now, without touching the running process:**
 - [x] Implement standalone, disconnected BTC dynamic risk/exit shadow rule engine and deterministic tests (research-only, no active integration).
+- [x] Implement offline Coinbase Advanced Trade level2 snapshot/update parser with product-isolation, connection-wide sequence integrity and stale/crossed book refusal (`orderbook_flow_shadow.py`); no live connection yet.
 - [ ] Make adaptive exit shadow forward-persistent and restart-idempotent without changing the original fixed-stop paper account.
-- [ ] Verify public futures level2 and trade-flow coverage for exact US futures contract and build integrity/freshness checks before consuming order-book imbalances.
+- [ ] Verify public futures level2 and trade-flow coverage for exact US futures contract before enabling subscriptions; connect the existing offline integrity/freshness parser only to contract-matched market data.
 - [x] Paper fill-level trade review, with direction, candles, stop/target, fees, notional, modeled returns and limitations.
 - [x] Correct heartbeat default to reflect 5-minute research scans.
 - [x] Persist a canonical cross-chat development handoff with the last owner-provided results, active branch and local-vs-repo boundary.
