@@ -42,6 +42,20 @@ class NewChatHandoffTests(unittest.TestCase):
         self.assertIn('"run_paper_trade_review.py"',script)
         self.assertIn('--last", "5", "--json"',script)
 
+    def test_new_adaptive_forward_cycle_is_actually_enabled_in_windows_launchers(self):
+        monitor=(ROOT/"ELMS-Monitor.cmd").read_text(encoding="utf-8").lower()
+        validator=(ROOT/"scripts"/"validate_research.ps1").read_text(encoding="utf-8").lower()
+        self.assertIn("--adaptive-shadow",monitor)
+        self.assertIn("--adaptive-shadow",validator)
+        self.assertIn("--interval-seconds 300",monitor)
+        for forbidden in ("create_order","trade_enabled","order_submit"):
+            self.assertNotIn(forbidden,monitor)
+        for resource in ("adaptive_forward_paper.py","adaptive_status.py",
+                         "docs/ADAPTIVE_FORWARD_CYCLE.md"):
+            self.assertTrue((ROOT/resource).exists())
+        self.assertIn("paired_fixed_control_v1.sqlite",(
+            ROOT/"run_research_session.py").read_text(encoding="utf-8"))
+
     def test_documented_next_step_commands_are_present_and_read_only(self):
         for name in ("run_operator_status.py","run_paper_trade_review.py",
                      "paper_trade_review.py","ELMS-Status.cmd","ELMS-Trades.cmd",
