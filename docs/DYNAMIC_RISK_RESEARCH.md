@@ -1,0 +1,39 @@
+# Adaptive BTC risk management — staged research plan
+
+**Status January 2, 2027:** A deterministic, disconnected **shadow stop engine** has been implemented in `dynamic_exit_shadow.py`; its initial component tests are in `tests/test_dynamic_exit_shadow.py`. **It is NOT wired to the active monitor, local paper account, any Coinbase API, live order book or live exchange orders.** Its presence in GitHub does not mean that the Windows bot is currently dynamically protecting a position.
+
+## Operator intent and why this is staged
+
+The owner wants ELMS to continuously monitor a BTC futures position, assess the changing risk and dynamically adjust protective exits when justified, potentially drawing on order-book depth, order flow and market microstructure. This should be a core long-term feature. But the original fixed-stop bot has only **one previously completed forward hypothetical short** in the last locally reported evidence. Promising videos showing AI bots with extremely high profits are not independently verified performance evidence. An LLM may help with research and diagnostics, but cannot guarantee market prediction, fill quality or profitable leverage.
+
+There are *two different update frequencies*:
+
+- **Every new completed 15m candle** in the currently implemented research monitor: evaluate confirmed trend, high/low touched against an existing hypothetical stop/target, and any adaptive stop proposal. The actual loop polls every ~300 seconds, and a newly closed candle is only useful once the venue publishes it.
+- **Order-book/tape stream (future):** potentially sub-second snapshots/changes through Coinbase's **public Advanced Trade level2, market_trades and heartbeats WebSocket channels**. The exchange's documentation describes these channels, but **support, exact product ID mapping and market-data eligibility for the owner's US futures contract `BIP-20DEC30-CDE` have NOT been validated**. Spot BTC-USD liquidity is NOT a substitute for the same listed futures order book, nor proof of liquidity at the futures fill prices.
+
+Coinbase Advanced Trade official documentation: https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/guides/websocket and https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/guides/futures . These are US futures resources; Coinbase's *Global Derivatives* separate platform and native trailing order features MUST NOT be silently mistaken for this US futures product.
+
+## Implemented research safety invariants
+
+`DynamicExitShadow` accepts an **existing modeled entry and stop/target**, with no trading adapter or local account writer.
+
+1. It rejects a missing, repeated or out-of-order 15m candle. It never invents a candle across unexplained gaps, never backfills observed time or order book liquidity, and refuses a malformed OHLC.
+2. On each **completed candle**, it first tests the **previously effective** stop and target. If both are inside that candle, assume the **STOP** hit first; if the market opens beyond the stop, fill at the *worse* open and apply modeled closing slippage. No retroactive adjustment.
+3. If still open, it records maximum favorable excursion relative to original entry-to-stop risk, **R**. A provisional *price* break-even stop can be proposed at or above **+1R**. This is not net break-even after modeled fees.
+4. A provisional 2× ATR trailing stop can begin after **+1.5R**. It is computed using the candle's **end-state**, and becomes effective only at the START OF THE NEXT 15m BAR. The ATR value must be point-in-time observable, not computed with later future candles. These thresholds are unvalidated hypotheses.
+5. Stops may **tighten only**, never widen. Targets stay as originally proposed in this initial experiment. Trend contradictions in 15m/1h produce a **risk warning**, not an automatic untested early liquidation.
+6. No added contracts, leverage increases, simulated retroactive exits, funding cash assumptions or live order permissions. The source model/risk fingerprint, currently running strategy, existing local paper SQLite and saved results remain unchanged.
+
+**Important caveats:** This is a *research primitive*, not yet a continuously running/validated adaptive position manager; it does not include a 24/7 stream adapter, persistent restart-safe shadow state, full order-book reconstruction, verified futures trade flow, exchange stop replacement/reconciliation, gap-risk liquidation control or proof of positive trading expectancy.
+
+## Next milestones before active adaptation
+
+1. **Persistent parallel shadow recorder** using only already genuinely collected closed candles and entry source metadata, isolated from `runtime/paper_account.sqlite`. Guarantee at-most-once effects per candle, unique strategy version/entry ID attribution, source-timestamp discipline, and crash/restart continuity.
+2. **Fair chronological A/B:** compare original fixed stop/target vs prospective break-even, ATR trailing and a future hybrid. Count *net* closed returns after both entry/exit modeled fees and gap slippage, drawdowns, exit distribution, premature exits and temporal samples. No hindsight optimization and no erased old-source trade history.
+3. **Public futures market-depth validation:** verify Coinbase's exact US futures contract on public level2/market_trades WebSocket; implement subscriptions, snapshot/update sequencing, reconnect snapshot invalidation, clock/source staleness, depth imbalance, spread, notional/trade aggressor metrics and integrity checks. When data is missing or stale, mark UNKNOWN and fail closed; never use BTC-USD spot order book to drive futures trades without an explicit and validated separate cross-market hypothesis.
+4. **Protective-risk safety layer:** research the exact account-specific futures order permissions, margin, maintenance/liquidation, order types, stop/reduce-only semantics, restart reconciliation, unknown ack/partial fills, cash funding settlement, and what happens if network or PC dies. Local simulated trailing stops have no protection while offline.
+5. **Promote only after sufficient unaltered forward sample, stress tests and explicit operator review.** Original live exchange order placement remains DISABLED.
+
+## Future new chat
+
+Read this file alongside [CURRENT_PROJECT_STATE.md](CURRENT_PROJECT_STATE.md) and the current draft GitHub PR #1. Then inspect tests and latest CI, and continue building the **parallel persistent shadow adapter**, not an unreviewed change to `paper_simulator.py`, `persistent_paper.py`, or the trading strategy. Retain the existing monitor's current evidence series.
