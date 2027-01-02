@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from crypto_market import PRODUCT_ID
-from live_futures_flow_research import FuturesFlowResearch
+from live_futures_flow_research import FuturesFlowResearch, summarize_position_flow_risk
 from run_live_futures_flow import supervise_stream, subscribe_messages, PUBLIC_HOST
 
 
@@ -152,6 +152,30 @@ class FlowResearchTests(unittest.TestCase):
         self.assertEqual(result["stream_state"],"PUBLIC_FUTURES_PROBE_COMPLETED")
         self.assertEqual(result["status"],"NO_TRUSTED_LIVE_FUTURES_DEPTH")
         self.assertFalse(result["contract_book_confirmed_this_connection"])
+
+    def test_open_short_gets_descriptive_adverse_flow_warning_not_stop_command(self):
+        position={"mode":"ADAPTIVE_BTC_RESEARCH_STATUS_ONLY",
+                  "open_simulated_position":True,"side":"SHORT"}
+        flow={"mode":"LIVE_FUTURES_ORDER_FLOW_RESEARCH_ONLY",
+              "status":"CURRENT_FUTURES_DEPTH_RESEARCH_ONLY",
+              "top_n_book_quantity_imbalance":".78",
+              "executed_flow_imbalance_unverified_units":".85",
+              "recent_public_trade_count":7,"risk_flags":[]}
+        result=summarize_position_flow_risk(flow,position)
+        self.assertIn("RESTING_BOOK_IMBALANCE_OPPOSES_PAPER_POSITION",result["risk_flags"])
+        self.assertIn("EXECUTED_AGGRESSOR_FLOW_OPPOSES_PAPER_POSITION",result["risk_flags"])
+        self.assertFalse(result["trade_authorized"])
+        self.assertFalse(result["stop_adjustment_authorized"])
+
+    def test_missing_same_contract_depth_never_claims_usable_position_warning(self):
+        position={"mode":"ADAPTIVE_BTC_RESEARCH_STATUS_ONLY",
+                  "open_simulated_position":True,"side":"LONG"}
+        flow={"mode":"LIVE_FUTURES_ORDER_FLOW_RESEARCH_ONLY",
+              "status":"NO_TRUSTED_LIVE_FUTURES_DEPTH",
+              "risk_flags":["UNVERIFIED_OR_STALE_FUTURES_BOOK"]}
+        result=summarize_position_flow_risk(flow,position)
+        self.assertEqual(result["status"],"INSUFFICIENT_VERIFIED_FUTURES_FLOW")
+        self.assertIn("NO_VALIDATED_PRODUCT_MATCHED_BOOK",result["risk_flags"])
 
     def test_stream_does_not_import_private_broker_sdk_or_paper_writer(self):
         import run_live_futures_flow
