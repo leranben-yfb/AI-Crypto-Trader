@@ -7,6 +7,12 @@
 **Open review:** https://github.com/leranben-yfb/AI-Crypto-Trader/pull/1 (draft; keep it draft)  
 **GitHub CI:** `.github/workflows/tests.yml` runs Python 3.12 on **Windows and Linux**, plus Windows PowerShell 5.1 syntax/validation-logger checks. Consult the latest branch commit's checks for current test count and pass/fail, rather than relying on an old number.
 
+## January 2, 2027 — confirmed live same-contract Coinbase WebSocket snapshot
+
+**New owner-supplied genuine Windows result:** `ELMS-OrderFlow-Status.cmd` reported `FRESH_VERIFIED_FUTURES_BOOK_RESEARCH_ONLY`, `VERIFIED_FUTURES_BOOK_STREAM`, same product `BIP-20DEC30-CDE`, zero-second local report age, 106 saved actual public status samples and 50 samples labeled verified depth. Latest reported bid $46,665, ask $46,680, spread 3.2139 bps and displayed resting depth quantity imbalance −0.1381. **This confirms the code can receive a live contract-specific public level2 snapshot/updates**; it does NOT yet establish uninterrupted reliability, real executed trade aggressor feed or profitable prediction. The earlier operator trace showed repeated brief verified intervals interrupted by reconnects, including 5 attempts, with no market_trades `update` rows: 500 snapshot trade rows skipped, zero new trade updates, so `Trade aggressor imbalance: None` and `INSUFFICIENT_CURRENT_EXECUTED_FLOW` are the honest states. Currently observed stream status returned `Sanitized error code: None`, and no stop adjustment was made based on the live feed.
+
+**Operator direction:** Keep main read-only adaptive paper monitor and separate public flow research window running while collecting genuine data. Do not replace missing trade flow with book imbalance or BTC spot; investigate any renewed disconnect using the staged sanitized failure stage/channel/sequence diagnostics. No live orders, no WebSocket-driven protective stop changes.
+
 ## January 2, 2027 — first Windows streaming result and follow-up diagnostic update
 
 **Owner's first real public WebSocket status:** After enabling the second `ELMS-OrderFlow.cmd` window, the owner saw `UNVERIFIED_OR_STALE_LIVE_FUTURES_FEED`, `UNVERIFIED_PUBLIC_FEED_RETRYING`, `UNVERIFIED_PUBLIC_WS_STREAM_FAILURE`, 6 saved public status observations and 3 previous **verified futures depth samples**. The updated public stream should not be represented as currently healthy: it briefly obtained a plausible same-contract futures depth snapshot before an unclassified retry. The existing 15m paper monitor is independent and should remain undisturbed.
