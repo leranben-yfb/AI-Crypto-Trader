@@ -39,6 +39,51 @@ class PaperTradeReviewTests(unittest.TestCase):
                 else:
                     paper.advance(bar(2700,o=100,h=111,l=99,c=108))
 
+    def test_reported_first_btc_short_reproducible_in_deterministic_simulator(self):
+        """Public research fixture, not the owner's live/local SQLite database."""
+        signal_close=1798819200
+        entry_start=1798820100
+        exit_start=1798838100
+        d=Decimal
+        with PaperLedger(self.path,fee_rate="0.001",slippage_bps="5") as paper:
+            paper.enqueue_observed(
+                PaperOrder("SHORT",2,d("49468.392855"),d("48213.214290")),
+                signal_close=signal_close,observed_ts=1798819464,
+                signal_id="BTC_TREND_CONFIRM_RESEARCH_0.1:1798819200")
+            paper.advance(bar(signal_close,o=49120,h=49200,l=48900,c=49100))
+            for when in range(entry_start,exit_start,900):
+                paper.advance(bar(when,o=49120,h=49200,l=48900,c=49000))
+            paper.advance(bar(exit_start,o=49000,h=49200,l=48000,c=48100))
+        data=review_forward_trades(self.path)
+        self.assertEqual(data["completed_trades"],1)
+        t=data["trades"][0]
+        self.assertEqual(t["side"],"SHORT")
+        self.assertEqual(t["contracts"],2)
+        self.assertEqual(t["entry_simulated_fill_usd_per_btc"],"49095.44000")
+        self.assertEqual(t["exit_simulated_fill_usd_per_btc"],"48237.3208971450")
+        self.assertEqual(Decimal(t["gross_pnl_usd"]),d("17.162382057100"))
+        self.assertEqual(Decimal(t["entry_fee_usd"]),d("0.9819088000"))
+        self.assertEqual(Decimal(t["exit_fee_usd"]),d("0.964746417942900"))
+        self.assertEqual(Decimal(t["closed_net_pnl_usd"]),d("15.215726839157100"))
+        self.assertEqual(t["holding_candle_start_difference_minutes"],300)
+        self.assertEqual(t["exit_reason"],"TARGET")
+        self.assertEqual(Decimal(t["initial_paper_notional_usd"]),d("981.9088000"))
+        self.assertFalse(data["trade_authorized"])
+
+    def test_offline_cli_json_prints_only_last_saved_trades(self):
+        import io
+        import run_paper_trade_review
+        from unittest.mock import patch
+        self.trade()
+        with patch("sys.argv",["run_paper_trade_review.py","--ledger",str(self.path),
+                               "--last","1","--json"]), \
+             patch("sys.stdout",new_callable=io.StringIO) as out:
+            self.assertEqual(run_paper_trade_review.main(),0)
+        report=json.loads(out.getvalue())
+        self.assertEqual(report["completed_trades"],1)
+        self.assertEqual(len(report["trades"]),1)
+        self.assertFalse(report["trade_authorized"])
+
     def test_missing_ledger_read_only_and_unknown_trade(self):
         result=review_forward_trades(self.path)
         self.assertEqual(result["status"],"NO_LEDGER")
