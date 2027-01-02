@@ -123,12 +123,16 @@ class FlowResearchTests(unittest.TestCase):
             status=Path(folder)/"flow.json"
             result=supervise_stream(status_path=status,max_sessions=1,
                 max_messages=2,connect=lambda:sock,clock=lambda:T,
+                samples_path=Path(folder)/"samples.sqlite",
                 emit=lambda *a,**k:None)
             self.assertTrue(sock.closed)
             self.assertEqual(sock.sent,list(subscribe_messages()))
             self.assertEqual(result["status"],"CURRENT_FUTURES_DEPTH_RESEARCH_ONLY")
             self.assertEqual(result["stream_state"],"BOUNDED_PUBLIC_STREAM_FINISHED")
             self.assertEqual(result["public_trade_update_count"],2)
+            from live_flow_sample_archive import inspect_sample_archive
+            coverage=inspect_sample_archive(Path(folder)/"samples.sqlite")
+            self.assertGreaterEqual(coverage["samples"],3)
             saved=json.loads(status.read_text(encoding="utf-8"))
             self.assertEqual(saved,result)
             self.assertNotIn("trade_id",status.read_text())
@@ -148,6 +152,7 @@ class FlowResearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             result=supervise_stream(status_path=Path(folder)/"flow.json",
                 max_sessions=1,connect=lambda:Socket(),clock=lambda:T,
+                samples_path=Path(folder)/"samples.sqlite",
                 emit=lambda *a,**kw:None)
         self.assertEqual(result["stream_state"],"PUBLIC_FUTURES_PROBE_COMPLETED")
         self.assertEqual(result["status"],"NO_TRUSTED_LIVE_FUTURES_DEPTH")
