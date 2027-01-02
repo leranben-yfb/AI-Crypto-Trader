@@ -11,7 +11,8 @@ if not exist "%USERPROFILE%\Desktop\CBONE\cdp_api_key.json" (
 )
 echo.
 echo ELMS BTC RESEARCH MONITOR - no live Coinbase orders
-echo Original fixed-stop benchmark and NEW independent adaptive BTC paper cycle both run locally.\necho Adaptive stops are hypothetical and managed on completed real 15m candles; NO live orders.
+echo Original fixed-stop benchmark and NEW independent adaptive BTC paper cycle both run locally.
+echo Adaptive stops are hypothetical and managed on completed real 15m candles; NO live orders.
 echo Keep this window OPEN; press Ctrl+C to stop.
 echo Do NOT run other paper/funding monitors simultaneously.
 echo.
