@@ -41,6 +41,19 @@ def append_market_research_sample(path: Path, record: dict) -> None:
     snapshot["paper_risk_flags"]=flags
     snapshot["paper_side"]=position.get("position_side") if position.get("position_side") in ("LONG","SHORT") else None
     snapshot["paper_risk_status"]=position.get("status")
+    baseline=record.get("original_fixed_paper_flow_risk") or {}
+    if baseline:
+        if (not isinstance(baseline,dict) or
+                baseline.get("trade_authorized") is not False or
+                baseline.get("stop_adjustment_authorized") is not False):
+            raise ValueError("Unsafe original paper flow risk overlay")
+        original_flags=baseline.get("risk_flags",[])
+        if not isinstance(original_flags,list) or any(not isinstance(v,str) or len(v)>100 for v in original_flags):
+            raise ValueError("Invalid original position risk flags")
+        snapshot["original_paper_risk_flags"]=original_flags
+        snapshot["original_paper_side"]=(baseline.get("position_side")
+                                          if baseline.get("position_side") in ("LONG","SHORT") else None)
+        snapshot["original_paper_risk_status"]=baseline.get("status")
     snapshot["market_data_product_id"]=PRODUCT_ID
     snapshot["trade_authorized"]=False
 
