@@ -71,6 +71,36 @@ class OperatorStatusTests(unittest.TestCase):
         self.assertIn("1h only 1",output)
         self.assertFalse(report["trade_authorized"])
 
+    def test_last_real_simulated_short_is_presented_in_status(self):
+        from crypto_market import Bar
+        from paper_simulator import PaperOrder
+        from decimal import Decimal
+        d=Decimal
+        def bar(t,o=100,h=104,l=96,c=100):
+            return Bar(t,d(str(o)),d(str(h)),d(str(l)),d(str(c)),d("100"))
+        with PaperLedger(self.ledger) as paper:
+            paper.enqueue_observed(PaperOrder("SHORT",1,d("110"),d("90")),
+                                   signal_close=900,observed_ts=905,signal_id="example-short")
+            paper.advance(bar(900))
+            paper.advance(bar(1800))
+            paper.advance(bar(2700,o=100,h=101,l=89,c=92))
+        output=self.inspect()
+        trade=output["last_completed_simulated_paper_trade"]
+        self.assertIsNotNone(trade)
+        self.assertEqual(trade["side"],"SHORT")
+        self.assertEqual(trade["exit_reason"],"TARGET")
+        self.assertEqual(output["genuine_closed_forward_paper_trades"],1)
+        self.assertIn("Last completed paper trade: SHORT",format_operator_status(output))
+        self.assertFalse(output["trade_authorized"])
+
+    def test_trade_report_windows_launcher_does_not_touch_monitor(self):
+        path=Path(__file__).resolve().parents[1]/"ELMS-Trades.cmd"
+        script=path.read_text(encoding="utf-8").lower()
+        self.assertIn("run_paper_trade_review.py",script)
+        self.assertNotIn("git pull",script)
+        self.assertNotIn("run_research_session.py",script)
+        self.assertNotIn("create_order",script)
+
     def test_no_signal_falsification_or_monitor_status_guessing(self):
         out=self.inspect()
         self.assertEqual(out["all_time_observed_15m_signals"],0)
