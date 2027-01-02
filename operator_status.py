@@ -12,6 +12,7 @@ from monitor_failure_report import STAGES
 from run_research_readiness import readiness_report
 from paper_trade_review import review_forward_trades
 from adaptive_status import inspect_adaptive
+from run_orderflow_status import inspect_stream_status
 
 
 def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
@@ -20,6 +21,7 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
                     heartbeat: Path=Path("runtime/paper_monitor_heartbeat.json")) -> dict:
     adaptive=inspect_adaptive(Path(ledger).with_name("adaptive_paper_v1.sqlite"))
     control=inspect_adaptive(Path(ledger).with_name("paired_fixed_control_v1.sqlite"))
+    live_flow=inspect_stream_status(Path(ledger).with_name("futures_flow_status.json"))
     report=readiness_report(ledger=ledger,journal=journal,
                             funding_journal=funding_journal,heartbeat=heartbeat)
     last_halt=None
@@ -61,6 +63,7 @@ def operator_status(*, ledger: Path=Path("runtime/paper_account.sqlite"),
         "research_readiness":report["status"],
         "adaptive_research":adaptive,
         "new_cycle_fixed_control":control,
+        "public_futures_order_flow":live_flow,
         "last_saved_monitor_heartbeat":report["monitor_heartbeat_at_inspection"],
         "last_sanitized_monitor_failure":last_halt,
         "all_time_observed_15m_signals":sum(signal.values()),
@@ -123,6 +126,10 @@ def format_operator_status(data: dict) -> str:
         f"Last completed paper trade: {('NONE' if not data.get('last_completed_simulated_paper_trade') else (data['last_completed_simulated_paper_trade']['side'] + ' ' + str(data['last_completed_simulated_paper_trade']['contracts']) + ' contracts, entry ' + data['last_completed_simulated_paper_trade']['entry_simulated_fill_usd_per_btc'] + ', exit ' + data['last_completed_simulated_paper_trade']['exit_simulated_fill_usd_per_btc'] + ', ' + data['last_completed_simulated_paper_trade']['exit_reason'] + ', net USD ' + data['last_completed_simulated_paper_trade']['net_pnl_usd']))}",
         "Adaptive independent test cycle: "+data["adaptive_research"]["status"],
         "Paired fixed-control test cycle: "+data["new_cycle_fixed_control"]["status"],
+        "Live same-contract futures flow: "+
+          data["public_futures_order_flow"]["status"],
+        "Live public flow risk flags: "+
+          str(data["public_futures_order_flow"].get("live_paper_risk_flags",["NOT_VERIFIED"])),
         "New-cycle adaptive vs fixed equity USD: "+
           str(data["adaptive_research"].get("hypothetical_equity_usd","UNKNOWN"))+" vs "+
           str(data["new_cycle_fixed_control"].get("hypothetical_equity_usd","UNKNOWN")),
