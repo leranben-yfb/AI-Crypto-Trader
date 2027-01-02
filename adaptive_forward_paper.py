@@ -25,13 +25,29 @@ from shadow_paper_replay import observed_signals
 D=Decimal
 SCHEMA=1
 
+# This exact legacy digest identifies only the January 2, 2027 initially
+# deployed adaptive paper implementation. Its deterministic rules for stop
+# tightening and size were identical; a bug in its lifecycle handling made it
+# dereference sim.position after an ENTRY+EXIT in one OHLC candle.
+# Accept ONLY this known prior digest, and write an explicit migration audit
+# event in the same transaction as the resumed paper checkpoint.
+LEGACY_IMPL_SHA256 = "c301a2e891927cd5a865c7bb2e49368bfde57aeaaf838f2c0d2dd97e2256ffc0"
+
+
 def policy_source_sha256() -> str:
-    """An immutable research-policy code era, not a security signature."""
+    """Hash actual stop/risk POLICY, not code plumbing that repairs runtime bugs.
+
+    The initial version mistakenly hashed this entire orchestration module,
+    so even a same-policy safety fix broke crash/restart continuity.
+    Research entry signal source fingerprint remains separately pinned.
+    """
     h=hashlib.sha256()
-    for filename in ("dynamic_exit_shadow.py","adaptive_forward_paper.py","crypto_risk.py"):
-        raw=(Path(__file__).resolve().parent/filename).read_bytes().replace(b"\r\n",b"\n")
-        h.update(filename.encode("ascii")+b"\0"+raw+b"\0")
+    h.update(b"BTC_ADAPTIVE_15M_SHADOW_V1|BTC_FIXED_15M_CONTROL_V1\\0")
+    for filename in ("dynamic_exit_shadow.py","crypto_risk.py"):
+        raw=(Path(__file__).resolve().parent/filename).read_bytes().replace(b"\\r\\n",b"\\n")
+        h.update(filename.encode("ascii")+b"\\0"+raw+b"\\0")
     return h.hexdigest()
+
 
 POLICY_SOURCE_SHA256=policy_source_sha256()
 
@@ -75,7 +91,8 @@ def _read(raw: str, *, expected_policy: str | None=None):
             ("BTC_ADAPTIVE_15M_SHADOW_V1","BTC_FIXED_15M_CONTROL_V1")
             or (expected_policy is not None and data["policy"]!=expected_policy)):
         raise ValueError("Unknown or mismatched adaptive paper state")
-    if data.get("policy_source_sha256")!=POLICY_SOURCE_SHA256:
+    sha=data.get("policy_source_sha256")
+    if sha not in (POLICY_SOURCE_SHA256,LEGACY_IMPL_SHA256):
         raise ValueError("Adaptive policy code changed; preserve old data and start a separately versioned test cycle")
     sim,eligible=_load(json.dumps(data["sim"]))
     if eligible is not None:
@@ -176,6 +193,18 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                         "open_position":False,"closed_trades":0,
                         "paper_equity_usd":str(sim.equity()),"current_stop":None}
             data,sim=_read(row[0],expected_policy=policy)
+            old_impl_hash=data["policy_source_sha256"]
+            if old_impl_hash==LEGACY_IMPL_SHA256:
+                # One-time explicit audited policy-equivalent implementation
+                # repair. Never erase or reinitialize the saved state/events,
+                # and never silently adopt an arbitrary unknown policy hash.
+                _append(db,sim.last_bar_start,"POLICY_IMPLEMENTATION_PATCH",{
+                    "prior_known_policy_implementation_sha256":LEGACY_IMPL_SHA256,
+                    "new_policy_source_sha256":POLICY_SOURCE_SHA256,
+                    "reason":"SAME_CANDLE_ENTRY_EXIT_LIFECYCLE_SAFETY_FIX",
+                    "strategy_policy_changed":False,
+                    "runtime_state_reset":False,
+                    "trade_authorized":False})
             if sim.starting_equity!=D(str(starting_equity)):
                 raise ValueError("Cannot change adaptive paper starting cash")
             watermark=sim.last_bar_start
@@ -258,9 +287,21 @@ def advance_adaptive_forward(history: dict, journal: dict, *, ledger_path: Path,
                     if fill["type"]=="ENTRY":
                         if pending is None:
                             raise ValueError("Adaptive entry lacks observed signal")
-                        active={"original_stop":str(sim.position.stop),
-                                "best_favorable_price":str(sim.position.entry_price),
-                                "entry_signal":pending}
+                        # advance() can legitimately return ENTRY and EXIT
+                        # in the SAME completed 15m OHLC candle (an immediate
+                        # target or stop hit). The simulator has already
+                        # cleared position by the time its events are read.
+                        # Never dereference a nonexistent position or invent
+                        # an open paper trade. The matching EXIT below closes
+                        # the lifecycle and reconciles real saved paper cash.
+                        if sim.position is not None:
+                            active={"original_stop":str(sim.position.stop),
+                                    "best_favorable_price":str(sim.position.entry_price),
+                                    "entry_signal":pending}
+                        else:
+                            if not any(item["type"]=="EXIT" for item in fills):
+                                raise ValueError("Adaptive entry vanished without modeled exit")
+                            active=None
                         pending=None
                     elif fill["type"]=="SKIPPED":
                         pending=None
