@@ -1,0 +1,199 @@
+"""Secure public-only Coinbase US futures market-depth WebSocket transport.
+
+Runs in its OWN supervised foreground window, alongside but WITHOUT touching
+the existing 5-minute monitor, SQLite accounts, or trading credentials.
+Only subscribe messages for level2, market_trades and heartbeats are emitted.
+Exact product BIP-20DEC30-CDE MUST return a verified snapshot. A live public
+connection alone does NOT mean the contract provides a futures book.
+
+Runtime writes a small local gitignored status summary (no raw trade IDs,
+user account records, private keys, or order requests). Never submit orders.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from crypto_market import PRODUCT_ID
+from live_futures_flow_research import FuturesFlowResearch
+
+PUBLIC_HOST="wss://advanced-trade-ws.coinbase.com"
+CHANNELS=("level2","market_trades","heartbeats")
+DEFAULT_STATUS=Path("runtime/futures_flow_status.json")
+
+
+def subscribe_messages(product_id: str=PRODUCT_ID) -> tuple[dict,...]:
+    if product_id!=PRODUCT_ID:
+        raise ValueError("Only exact research BTC US futures product may be subscribed")
+    return tuple({"type":"subscribe","product_ids":[product_id],"channel":channel}
+                 for channel in CHANNELS)
+
+
+def save_status(path: Path, record: dict) -> None:
+    """Atomic sanitized research diagnostics; no raw WebSocket messages."""
+    if record.get("mode")!="LIVE_FUTURES_ORDER_FLOW_RESEARCH_ONLY" or record.get("trade_authorized") is not False:
+        raise ValueError("Unsafe market-depth status document")
+    path=Path(path)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temp=path.with_name(path.name+".tmp")
+    try:
+        with temp.open("w",encoding="utf-8") as out:
+            json.dump(record,out,sort_keys=True)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp,path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _status(state: FuturesFlowResearch, *, clock, stream_state: str,
+            connection: int, observations: int, last_error_code=None) -> dict:
+    report=state.inspect(now=clock())
+    return {**report,
+            "stream_state":stream_state,
+            "session_connection_attempts":connection,
+            "processed_public_ws_envelopes":observations,
+            "last_error_code":last_error_code,
+            "updated_at_utc":clock().isoformat(),
+            "trade_authorized":False}
+
+
+def supervise_stream(*, status_path: Path=DEFAULT_STATUS,
+                     product_id: str=PRODUCT_ID,
+                     max_sessions: int | None=None,
+                     max_messages: int | None=None,
+                     clock=lambda: datetime.now(timezone.utc),
+                     connect=None, sleep=time.sleep,
+                     emit=print, reconnect_seconds: int=10,
+                     snapshot_timeout_seconds: int=25,
+                     status_interval_seconds: int=5) -> dict:
+    """Synchronous safe live public WebSocket reader with bounded testing mode.
+
+    The transport never imports or uses Coinbase private SDK, account API,
+    or even a credential path. Inject a mock websocket factory for tests.
+    """
+    if product_id!=PRODUCT_ID:
+        raise ValueError("Expected exact BTC futures public market-depth product")
+    if max_sessions is not None and (type(max_sessions) is not int or max_sessions<1):
+        raise ValueError("Invalid bounded session count")
+    if max_messages is not None and (type(max_messages) is not int or max_messages<1):
+        raise ValueError("Invalid bounded message limit")
+    if not 1<=reconnect_seconds<=120 or not 5<=snapshot_timeout_seconds<=120:
+        raise ValueError("Invalid reconnect or snapshot timeout")
+    if not 1<=status_interval_seconds<=60:
+        raise ValueError("Invalid flow reporting interval")
+
+    if connect is None:
+        # websocket-client package; imported ONLY for explicitly launched
+        # public research, never at module import in the ordinary 15m bot.
+        from websocket import create_connection
+        connect=lambda: create_connection(PUBLIC_HOST,timeout=3,enable_multithread=True)
+
+    state=FuturesFlowResearch(product_id=product_id)
+    sessions=0
+    messages=0
+    last_emit=None
+    last_error=None
+    snapshot_confirmed=False
+    status_path=Path(status_path)
+    last_record=None
+
+    def publish(status):
+        nonlocal last_emit,last_record
+        result=_status(state,clock=clock,stream_state=status,
+                       connection=sessions,observations=messages,
+                       last_error_code=last_error)
+        save_status(status_path,result)
+        last_record=result
+        last_emit=clock()
+        emit(json.dumps(result,sort_keys=True),flush=True)
+
+    while max_sessions is None or sessions<max_sessions:
+        sessions+=1
+        state.reset()
+        snapshot_confirmed=False
+        last_error=None
+        sock=None
+        publish("CONNECTING_PUBLIC_FUTURES_DATA")
+        started=clock()
+        try:
+            sock=connect()
+            # Each public channel requires its own subscription message.
+            # No JWT, API key, trade or order endpoint is ever present.
+            for message in subscribe_messages(product_id):
+                sock.send(json.dumps(message,separators=(",",":")))
+            publish("SUBSCRIBED_AWAITING_EXACT_FUTURES_SNAPSHOT")
+            while True:
+                if (clock()-started).total_seconds()>snapshot_timeout_seconds and not snapshot_confirmed:
+                    last_error="FUTURES_SNAPSHOT_NOT_AVAILABLE"
+                    publish("UNVERIFIED_CONTRACT_FEED")
+                    break
+                try:
+                    frame=sock.recv()
+                except TimeoutError:
+                    frame=None
+                except Exception as exc:
+                    # The websocket-client timeout class is dynamically
+                    # imported; distinguish only by class name. Never print
+                    # raw exceptions, which may contain untrusted payloads.
+                    if type(exc).__name__=="WebSocketTimeoutException":
+                        frame=None
+                    else:
+                        raise
+                if frame is not None:
+                    if not isinstance(frame,str) or len(frame)>2_000_000:
+                        raise ValueError("Invalid public WebSocket frame size")
+                    payload=json.loads(frame)
+                    state.ingest(payload,received_at=clock())
+                    messages+=1
+                    if state.book.synced:
+                        snapshot_confirmed=True
+                now=clock()
+                if (last_emit is None or (now-last_emit).total_seconds()>=status_interval_seconds):
+                    publish("VERIFIED_FUTURES_BOOK_STREAM" if state.inspect(now=now)["depth_status"]=="BOOK_VERIFIED_RESEARCH_ONLY"
+                            else "PUBLIC_STREAM_WAITING_FOR_FRESH_FUTURES_DATA")
+                if max_messages is not None and messages>=max_messages:
+                    publish("BOUNDED_PUBLIC_STREAM_FINISHED")
+                    return last_record
+            # No verified snapshot => unsupported or absent, NEVER fall
+            # back to unrelated BTC-USD spot feed.
+        except KeyboardInterrupt:
+            publish("STOPPED_BY_OPERATOR")
+            raise
+        except (ValueError,ConnectionError,OSError,RuntimeError,TypeError,KeyError):
+            last_error="UNVERIFIED_PUBLIC_WS_STREAM_FAILURE"
+            publish("UNVERIFIED_PUBLIC_FEED_RETRYING")
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+        if max_sessions is None or sessions<max_sessions:
+            sleep(reconnect_seconds)
+    publish("PUBLIC_FUTURES_PROBE_COMPLETED")
+    return last_record
+
+
+def main() -> int:
+    parser=argparse.ArgumentParser(description="ELMS public futures streaming book risk research ONLY")
+    parser.add_argument("--status-path",type=Path,default=DEFAULT_STATUS)
+    parser.add_argument("--max-sessions",type=int,default=None)
+    parser.add_argument("--max-messages",type=int,default=None)
+    args=parser.parse_args()
+    print("ELMS public BTC FUTURES depth/flow research. NO ORDERS, NO CREDENTIALS.",flush=True)
+    print("Product:",PRODUCT_ID,"Public endpoint:",PUBLIC_HOST,flush=True)
+    try:
+        supervise_stream(status_path=args.status_path,
+                         max_sessions=args.max_sessions,max_messages=args.max_messages)
+    except KeyboardInterrupt:
+        print("Public read-only stream stopped by operator.",flush=True)
+    return 0
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
