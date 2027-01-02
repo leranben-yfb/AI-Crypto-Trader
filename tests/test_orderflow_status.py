@@ -86,7 +86,7 @@ class FlowStatusTests(unittest.TestCase):
         before=self.file.read_bytes()
         from unittest.mock import patch
         import io
-        with patch("sys.argv",["run_orderflow_status.py","--status-path",str(self.file),"--json"]), \\
+        with patch("sys.argv",["run_orderflow_status.py","--status-path",str(self.file),"--json"]), \
              patch("sys.stdout",new_callable=io.StringIO) as printed:
             self.assertEqual(main(),0)
         self.assertEqual(before,self.file.read_bytes())
