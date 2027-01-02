@@ -303,6 +303,51 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
         self.run_cycle(bars(last=20),journal())
         self.assertEqual(self.raw(),(state,events))
 
+    def test_prior_policy_patch_preserves_open_short_and_queued_protection(self):
+        import adaptive_forward_paper as module
+        signal=journal()
+        self.run_cycle(bars(last=19))
+        self.run_cycle(bars(last=20),signal)
+        current=bars(last=21,entry_open=21)
+        self.run_cycle(current,signal)
+        before_state,before_events=self.raw()
+        self.assertIsNotNone(before_state["sim"]["position"])
+        self.assertEqual(len(before_state["queued_stops"]),1)
+        with closing(sqlite3.connect(self.path)) as conn:
+            historical={**before_state,
+                        "policy_source_sha256":module.LEGACY_IMPL_SHA256}
+            conn.execute("UPDATE adaptive_account SET state=? WHERE id=1",
+                         (json.dumps(historical),))
+            conn.commit()
+        resumed=self.run_cycle(current,signal)
+        state,events=self.raw()
+        self.assertEqual(resumed["new_simulated_fills"],0)
+        self.assertTrue(resumed["open_position"])
+        self.assertEqual(state["sim"],before_state["sim"])
+        self.assertEqual(state["queued_stops"],before_state["queued_stops"])
+        self.assertEqual(state["active_shadow"],before_state["active_shadow"])
+        self.assertEqual([kind for kind,_ in events].count("POLICY_IMPLEMENTATION_PATCH"),1)
+        self.assertEqual(events[:len(before_events)],before_events)
+        self.assertEqual(state["policy_source_sha256"],module.POLICY_SOURCE_SHA256)
+        self.assertEqual(inspect_adaptive(self.path)["pending_protective_changes"],1)
+
+    def test_fixed_control_immediate_same_bar_exit_and_restart(self):
+        signal=journal()
+        fixed=self.path.with_name("paired-fixed.sqlite")
+        def cycle(rows):
+            return advance_adaptive_forward(history(rows),signal,
+                ledger_path=fixed,policy_mode="fixed",now_unix=rows[-1]["start"]+960)
+        cycle(bars(last=19))
+        cycle(bars(last=20))
+        final=bars(last=21)
+        final[-1].update({"open":100,"high":102,"low":65,"close":75})
+        result=cycle(final)
+        self.assertEqual(result["closed_trades"],1)
+        self.assertEqual(result["new_simulated_fills"],2)
+        self.assertFalse(result["open_position"])
+        self.assertEqual(cycle(final)["new_simulated_fills"],0)
+        self.assertEqual(inspect_adaptive(fixed)["closed_simulated_trades"],1)
+
     def test_no_broker_adapter_and_only_private_adaptive_ledger(self):
         import adaptive_forward_paper as mod
         self.assertFalse(hasattr(mod,"RESTClient"))
