@@ -157,3 +157,43 @@ class FuturesFlowResearch:
                 "book_event_age_seconds":book["age_seconds"],
                 "last_public_trade_age_seconds":last_trade_age,
                 "important":"Same-futures-product public market research ONLY. Feed not validated for trade entry/stop changes or realized profitability."}
+
+
+def summarize_position_flow_risk(flow: dict, position: dict) -> dict:
+    """Descriptive real-time futures flow warnings for an open PAPER position.
+
+    Never sends a command to the paper account. No numeric trade threshold in
+    this prototype is a calibrated predictive signal or permission to adjust a
+    protective stop. Only a fully verified same-futures-product book qualifies.
+    """
+    out={"mode":"PAPER_POSITION_LIVE_FLOW_ALERTS_ONLY",
+         "trade_authorized":False,"stop_adjustment_authorized":False,
+         "risk_flags":[],"position_side":None,
+         "status":"INSUFFICIENT_VERIFIED_FUTURES_FLOW"}
+    if flow.get("mode")!="LIVE_FUTURES_ORDER_FLOW_RESEARCH_ONLY":
+        raise ValueError("Unrecognized futures flow research report")
+    if position.get("mode")!="ADAPTIVE_BTC_RESEARCH_STATUS_ONLY":
+        raise ValueError("Unrecognized local hypothetical position report")
+    if position.get("open_simulated_position") is not True:
+        return {**out,"status":"NO_OPEN_ADAPTIVE_PAPER_POSITION"}
+    side=position.get("side")
+    if side not in ("LONG","SHORT"):
+        raise ValueError("Invalid current adaptive paper side")
+    flags=list(flow.get("risk_flags",[]))
+    if flow.get("status")!="CURRENT_FUTURES_DEPTH_RESEARCH_ONLY":
+        return {**out,"position_side":side,
+                "risk_flags":flags+["NO_VALIDATED_PRODUCT_MATCHED_BOOK"],
+                "status":"INSUFFICIENT_VERIFIED_FUTURES_FLOW"}
+    # Only flag extreme descriptive imbalances, not trigger orders.
+    resting=Decimal(flow["top_n_book_quantity_imbalance"])
+    if ((side=="LONG" and resting<Decimal("-.6")) or
+        (side=="SHORT" and resting>Decimal(".6"))):
+        flags.append("RESTING_BOOK_IMBALANCE_OPPOSES_PAPER_POSITION")
+    signed=flow.get("executed_flow_imbalance_unverified_units")
+    if (signed is not None and flow.get("recent_public_trade_count",0)>=5):
+        imbalance=Decimal(signed)
+        if ((side=="LONG" and imbalance<Decimal("-.6")) or
+            (side=="SHORT" and imbalance>Decimal(".6"))):
+            flags.append("EXECUTED_AGGRESSOR_FLOW_OPPOSES_PAPER_POSITION")
+    return {**out,"status":"DESCRIPTIVE_LIVE_FLOW_RISK_OBSERVED",
+            "position_side":side,"risk_flags":flags}
