@@ -164,6 +164,16 @@ class AdaptiveForwardPaperTests(unittest.TestCase):
             self.run_cycle(missing,journal())
         self.assertEqual((state0,events0),self.raw())
 
+    def test_signal_observed_before_actual_new_cycle_launch_cannot_enter(self):
+        # The newest saved closed candle is 19 (ends at bar 20 open),
+        # but actual activation occurs minutes LATER than the existing
+        # saved signal observation in that same 15m interval.
+        self.run_cycle(bars(last=19),now=20*900+300)
+        prior=journal(signal_close=20*900,seen=20*900+60)
+        r=self.run_cycle(bars(last=21,entry_open=21),prior,now=22*900+60)
+        self.assertEqual(r["new_simulated_fills"],0)
+        self.assertFalse(r["open_position"])
+
     def test_pre_activation_trades_never_filled_and_no_synthetic_profit(self):
         self.run_cycle(bars(last=19))
         signal=journal(signal_close=18*900,seen=18*900+10)
